@@ -17,7 +17,7 @@ header{display:flex;align-items:center;gap:12px;padding:14px max(4vw,16px);borde
 .logo{width:34px;height:34px;border-radius:9px;background:var(--lime);color:var(--bg);display:grid;place-items:center;font-weight:800;font-size:14px}
 header h1{font-size:18px;margin:0;font-weight:800}header p{margin:0;color:var(--mute);font-size:13px}
 header .sp{margin-left:auto}
-.modesw{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}.modesw button{border:0;border-radius:0;min-height:40px;font-size:14px}.modesw button[aria-pressed=true]{background:var(--lime);color:var(--bg);font-weight:800}
+.modesw{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}.modesw a{display:flex;align-items:center;padding:0 16px;min-height:40px;font-size:14px;font-weight:600;color:var(--ink);text-decoration:none;background:#0F1B3A}.modesw a:hover{background:#16285A}.modesw a[aria-current=page]{background:var(--lime);color:var(--bg);font-weight:800;pointer-events:none}
 #modeNote a{color:var(--lime);font-weight:700}[hidden]{display:none!important}
 .tabs{display:flex;gap:6px;padding:10px max(4vw,16px) 0;max-width:1500px;margin:0 auto;flex-wrap:wrap}.tabs a{padding:10px 14px;border-radius:10px 10px 0 0;color:var(--mute);text-decoration:none;font-weight:700;border:1px solid transparent;border-bottom:0}.tabs a[aria-current=page]{color:var(--ink);background:var(--panel);border-color:var(--line)}
 .cpane{padding:20px max(4vw,16px);max-width:900px;margin:0 auto}.cpane li{margin:4px 0}.golink{background:var(--lime);color:var(--bg);font-weight:800;font-size:16px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;min-height:48px;border-radius:10px;padding:0 20px;margin-top:8px;width:auto}
@@ -84,7 +84,7 @@ summary{cursor:pointer;color:var(--mute);font-size:13px;font-weight:600}
 </head>
 <body>
 <header><div class="logo">BD</div><div><h1>Brief → Content</h1><p>Gõ brief, chọn số bài, bấm Chạy. Chỉ hiện kết quả khi đã kiểm tra xong.</p></div>
-<div class="sp modesw" role="group" aria-label="Chế độ chạy"><button type="button" data-m="api" id="mApi">Khóa API</button><button type="button" data-m="claude" id="mClaude">Gói Claude</button></div>
+<nav class="sp modesw" aria-label="Chế độ chạy"><a id="mApi" href="https://huyndh2609-lang.github.io/bd-brief/">Khóa API</a><a id="mClaude" href="https://claude.ai/artifact/S8xqBqCMPuYr9zhZgcWGmp">Gói Claude</a></nav>
 <button class="wallet" id="wallet" title="Chi phí / lượt dùng"></button><button id="openSet">Cài đặt</button></header>
 <main>
 <section class="side card">
@@ -362,13 +362,10 @@ async function cCall(prompt,role){
   if(r?.truncated)throw new Error('Câu trả lời của Claude bị cắt ngắn. Thử giảm số bài hoặc chọn mức suy nghĩ thấp hơn.');
   return parseJSON(r?.text)}
 /* ---------- chuyển chế độ ---------- */
-const runMode=()=>{const m=store.get('runMode',null);if(sampleReady&&!sample)return 'api';return m||(sample?'claude':'api')};
-function setMode(m){if(m==='claude'&&!sample){status('Đang chuyển sang app Gói Claude…');location.href=CL_URL;return}store.set('runMode',m);applyMode()}
-function applyMode(){const m=runMode();$('mApi').setAttribute('aria-pressed',String(m==='api'));$('mClaude').setAttribute('aria-pressed',String(m==='claude'));
-  const n=$('modeNote');let h='';
-  if(m==='api'&&sample)h=`Chế độ <b>Khóa API</b> không chạy được bên trong claude.ai vì claude.ai chặn kết nối tới các hãng AI khác. <a href="${GH_URL}">Mở bản web (GitHub) →</a>`;
-  n.innerHTML=h;n.hidden=!h;hint();wallet()}
-$('mApi').onclick=()=>setMode('api');$('mClaude').onclick=()=>setMode('claude');
+const runMode=()=>sample?'claude':'api';
+function applyMode(){const m=runMode();['mApi','mClaude'].forEach(id=>$(id).removeAttribute('aria-current'));$(m==='claude'?'mClaude':'mApi').setAttribute('aria-current','page');
+  $('modeNote').hidden=true;hint();wallet()}
+
 function openSet(){runMode()==='claude'?cOpen():openSetApi()}
 $('openSet').onclick=()=>openSet();
 function hint(){if(runMode()!=='claude')return hintApi();const m=cModels();
@@ -569,7 +566,6 @@ async function verify(st){
 
 async function run(){
   if(busy)return;const brief=$('brief').value.trim();
-  if(runMode()==='claude'&&!sample){status('Chế độ Gói Claude chỉ chạy khi mở app trên claude.ai.');applyMode();return}
   if(missingKeys().length){openSet();status('Thiếu khóa API: '+missingKeys().map(p=>PROV[p].n).join(', '));return}
   if(!brief){status('Bạn chưa dán brief.');$('brief').focus();return}
   saveNames();busy=true;$('run').disabled=true;usage={};stepUse={};
