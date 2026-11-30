@@ -362,12 +362,11 @@ async function cCall(prompt,role){
   if(r?.truncated)throw new Error('Câu trả lời của Claude bị cắt ngắn. Thử giảm số bài hoặc chọn mức suy nghĩ thấp hơn.');
   return parseJSON(r?.text)}
 /* ---------- chuyển chế độ ---------- */
-const runMode=()=>store.get('runMode',null)||(sample?'claude':'api');
-function setMode(m){store.set('runMode',m);applyMode()}
+const runMode=()=>{const m=store.get('runMode',null);if(sampleReady&&!sample)return 'api';return m||(sample?'claude':'api')};
+function setMode(m){if(m==='claude'&&!sample){status('Đang chuyển sang app Gói Claude…');location.href=CL_URL;return}store.set('runMode',m);applyMode()}
 function applyMode(){const m=runMode();$('mApi').setAttribute('aria-pressed',String(m==='api'));$('mClaude').setAttribute('aria-pressed',String(m==='claude'));
   const n=$('modeNote');let h='';
-  if(m==='claude'&&sampleReady&&!sample)h=`Chế độ <b>Gói Claude</b> chỉ chạy khi mở app trên claude.ai (đăng nhập tài khoản Claude). <a href="${CL_URL}" target="_blank" rel="noopener">Mở trên claude.ai →</a>`;
-  if(m==='api'&&sample)h=`Chế độ <b>Khóa API</b> không chạy được bên trong claude.ai vì claude.ai chặn kết nối tới các hãng AI khác. <a href="${GH_URL}" target="_blank" rel="noopener">Mở bản web (GitHub) →</a>`;
+  if(m==='api'&&sample)h=`Chế độ <b>Khóa API</b> không chạy được bên trong claude.ai vì claude.ai chặn kết nối tới các hãng AI khác. <a href="${GH_URL}">Mở bản web (GitHub) →</a>`;
   n.innerHTML=h;n.hidden=!h;hint();wallet()}
 $('mApi').onclick=()=>setMode('api');$('mClaude').onclick=()=>setMode('claude');
 function openSet(){runMode()==='claude'?cOpen():openSetApi()}
