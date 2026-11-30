@@ -350,7 +350,7 @@ $('cmodes').addEventListener('change',e=>{const k=e.target.value;if(CQ[k])cDraw(
 $('closeSetC').onclick=()=>$('setC').close();
 $('saveSetC').onclick=()=>{store.set('cmodels',cCur());store.set('effort',$('cEffort').value);$('setC').close();hint()};
 async function cCall(prompt,role){
-  if(!sample)throw new Error('Chế độ Gói Claude chỉ chạy khi mở app trên claude.ai. Bấm "Mở trên claude.ai" ở khung bên trái.');
+  if(!sample)throw new Error('Bạn cần đăng nhập Claude để dùng app. Bấm Sign in / Đăng nhập ở góc trên bên phải rồi tải lại trang.');
   const id=cModels()[role],eff=store.get('effort',''),tier=id==='auto'?CAUTO[role]:CTIER[id];
   const opts={cache:false,modelTier:tier};if(id!=='auto')opts.model=id;if(eff)opts.effort=eff;
   const u=stepUse[role]=stepUse[role]||{n:0,m:'Claude · '+cShort(id),i:0,o:0,r:0,c:null};u.n++;addCall();
@@ -362,14 +362,17 @@ async function cCall(prompt,role){
   if(r?.truncated)throw new Error('Câu trả lời của Claude bị cắt ngắn. Thử giảm số bài hoặc chọn mức suy nghĩ thấp hơn.');
   return parseJSON(r?.text)}
 /* ---------- chuyển chế độ ---------- */
-const runMode=()=>sample?'claude':'api';
+const onClaudeHost=typeof window.claude?.use==='function'||/claude/i.test(location.hostname)||/claude\.ai/i.test(document.referrer)||(()=>{try{return window.top!==window.self&&!/github\.io$/i.test(location.hostname)}catch(e){return true}})();
+const runMode=()=>(onClaudeHost||sample)?'claude':'api';
 function applyMode(){const m=runMode();['mApi','mClaude'].forEach(id=>$(id).removeAttribute('aria-current'));$(m==='claude'?'mClaude':'mApi').setAttribute('aria-current','page');
-  $('modeNote').hidden=true;hint();wallet()}
+  const n=$('modeNote');let h='';
+  if(m==='claude'&&!sample)h=sampleReady?`<b>Bạn cần đăng nhập Claude để dùng app.</b> Bấm <b>Sign in / Đăng nhập</b> ở góc trên bên phải trang (hoặc đăng nhập tại <a href="https://claude.ai/login">claude.ai</a>), rồi tải lại trang này. Tài khoản Claude miễn phí cũng dùng được. Không muốn đăng nhập? Dùng <a href="${GH_URL}">bản Khóa API</a>.`:'Đang kết nối với Claude…';
+  n.innerHTML=h;n.hidden=!h;$('run').disabled=busy||(m==='claude'&&!sample);hint();wallet()}
 
 function openSet(){runMode()==='claude'?cOpen():openSetApi()}
 $('openSet').onclick=()=>openSet();
 function hint(){if(runMode()!=='claude')return hintApi();const m=cModels();
-  $('hint').textContent=sample?`Gói Claude · ${CQN[cPreset(m)]} · viết bằng ${cShort(m.write)}${store.get('effort','')?' · suy nghĩ '+({low:'thấp',medium:'vừa',high:'cao'})[store.get('effort','')]:''} · mỗi lần chạy khoảng 3–7 lượt gọi Claude.`:'Chế độ Gói Claude cần mở app trên claude.ai.'}
+  $('hint').textContent=!sample?(sampleReady?'Cần đăng nhập Claude để chạy.':'Đang kết nối với Claude…'):`Gói Claude · ${CQN[cPreset(m)]} · viết bằng ${cShort(m.write)}${store.get('effort','')?' · suy nghĩ '+({low:'thấp',medium:'vừa',high:'cao'})[store.get('effort','')]:''} · mỗi lần chạy khoảng 3–7 lượt gọi Claude.`}
 function wallet(){if(runMode()!=='claude')return walletApi();$('wallet').innerHTML=`Hôm nay: <b>${dayCalls()}</b> lượt gọi Claude`}
 $('wallet').onclick=()=>openSet();
 function modelFor(role){return runMode()==='claude'?'Claude · '+cShort(cModels()[role]):modelForApi(role)}
@@ -603,7 +606,7 @@ async function run(){
   }catch(e){
     const k=st.findIndex(x=>x==='run');if(k>=0)st[k]='err';setSteps(st);
     {const t=toks();if(t[0]+t[1])addSpent(cost(),t[0],t[1],false)}status('Có lỗi: '+friendly(e));$('out').innerHTML='<div class="card empty"><b>Chưa có kết quả</b>Sửa lỗi phía trên rồi bấm Chạy lại.</div>';
-  }finally{busy=false;$('run').disabled=false}
+  }finally{busy=false;$('run').disabled=runMode()==='claude'&&!sample}
 }
 function toks(){let i=0,o=0,r=0;for(const u of Object.values(usage)){i+=u.i;o+=u.o;r+=u.r||0}return[i,o,r]}
 function costByModel(){return Object.entries(usage).map(([k,u])=>{const at=k.lastIndexOf('@'),ref=k.slice(0,at),t=k.slice(at+1),p=priceAt(ref,t);return{m:ref+(t!=='std'?' ('+t+')':''),i:u.i,o:u.o,r:u.r,c:p?(u.i*p[0]+u.o*p[1])/1e6:null}})}
@@ -666,7 +669,7 @@ const last=store.get('last',null);
 if(last&&last.posts&&last.sim&&last.chk){S=last;$('brief').value=last.brief||'';setSteps(['done','done','done','done','done']);status('Kết quả lần chạy trước. Dán brief mới và bấm Chạy để làm brief khác.');render()}
 applyMode();
 (async()=>{try{sample=await window.claude?.use?.('sample')}catch(e){sample=null}sampleReady=true;applyMode();
-  if(runMode()==='api'&&!sample&&missingKeys().length)setTimeout(openSet,300)})();
+  if(!onClaudeHost&&!sample&&missingKeys().length)setTimeout(openSet,300)})();
 }
 </script>
 </body>
