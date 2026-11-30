@@ -61,6 +61,7 @@ h2{font-size:17px;margin:22px 0 10px}
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+#ptable td:first-child{white-space:nowrap;font-weight:600}#ptable th,#ptable td{padding:6px}
 td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .empty{color:var(--mute);text-align:center;padding:48px 16px}.empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:6px}
 .log{font-size:13px;color:var(--mute);margin:0;padding-left:18px}
@@ -110,8 +111,11 @@ summary{cursor:pointer;color:var(--mute);font-size:13px;font-weight:600}
     <label class="mode"><input type="radio" name="mode" value="pro"><span><b>Cao cấp</b><small>sol cho bước quan trọng, terra cho chấm trùng</small></span></label>
     <label class="mode"><input type="radio" name="mode" value="custom"><span><b>Tự chọn</b><small>Bạn chọn từng bước</small></span></label>
   </div>
+  <div class="row"><label for="tierSel">Mức giá (áp dụng cho mọi bước)</label><select id="tierSel"></select>
+    <p class="hint" style="margin-top:6px">Flex rẻ bằng một nửa nhưng chậm hơn, có lúc phải đợi; chỉ một số mô hình có Flex. Fast nhanh hơn nhưng đắt gấp đôi. Mô hình không có mức đã chọn sẽ tự chạy giá Thường.</p></div>
   <div id="stepSel" class="stepsel"></div>
   <p class="hint" id="setCost"></p>
+  <details class="row"><summary>Bảng giá đầy đủ mọi mô hình, mọi mức giá</summary><div id="ptable" style="margin-top:8px"></div></details>
   <div class="btns"><button id="loadModels">Tự dò mô hình</button><button id="testKey">Thử kết nối</button><button id="closeSet">Đóng</button><button id="saveSet" class="go" style="width:auto;margin:0">Lưu</button></div>
   <p class="hint" id="setMsg"></p>
 </dialog>
@@ -123,8 +127,25 @@ const STEPS=['Đọc brief','Viết bài','So trùng','Kiểm brief','Duyệt cu
 const LIM={ai:40,local:15,rounds:2};
 const TIER_DEF={cheap:'gpt-6-luna',mid:'gpt-6.1-terra',top:'gpt-6.1-sol'};
 const TIER_RE={cheap:[/luna/i,/nano/i,/mini/i],mid:[/terra/i,/^gpt-\d+(\.\d+)?$/i,/^gpt-\d+(\.\d+)?-/i],top:[/sol/i,/astra/i,/^gpt-\d+(\.\d+)?$/i]};
-function price(m){m=String(m).toLowerCase();const T={'gpt-6-luna':[.10,.50],'gpt-6.1-terra':[1,5],'gpt-6.1-sol':[2,10],'gpt-6.2-sol':[2,10],'gpt-6-sol':[2,10],'gpt-5.6-sol':[4,20],'gpt-5.6':[4,20],'gpt-5.5':[5,30],'gpt-6.2-astra':[8,40],'gpt-6-astra':[10,50]};
-  if(T[m])return T[m];if(/luna|nano|mini/.test(m))return[.10,.50];if(/terra/.test(m))return[1,5];if(/astra/.test(m))return[10,50];if(/sol/.test(m))return[2,10];return null}
+const PRICES={
+ 'gpt-6-luna':{std:[.10,.50],flex:[.05,.25]},
+ 'gpt-6.1-terra':{std:[1,5],flex:[.5,2.5]},
+ 'gpt-6.1-sol':{std:[2,10],flex:[1,5],fast:[4,20],ultra:[12,60],batch:[1,5]},
+ 'gpt-6.2-sol':{std:[2,10],fast:[4,20],ultra:[6,30],batch:[1,5]},
+ 'gpt-6-sol':{std:[2,10]},
+ 'gpt-6.2-astra':{std:[8,40],fast:[16,80],ultra:[24,120],batch:[4,20]},
+ 'gpt-6-astra':{std:[10,50],flex:[5,25],fast:[20,100],ultra:[60,300],batch:[5,25]},
+ 'gpt-5.6-sol':{std:[4,20]},'gpt-5.5':{std:[5,30]},'chat-latest':{std:[5,30]},
+ 'gpt-6-cyber':{std:[20,100]},'gpt-6-rosalind':{std:[10,50]},
+ 'gpt-6.2-astra-law':{std:[8,40]},'gpt-6-astra-law':{std:[10,50]},
+ 'gpt-6.2-astra-healthcare':{std:[8,40]},'gpt-6.2-sol-healthcare':{std:[2,10]},'gpt-6-astra-healthcare':{std:[10,50]}};
+const TIERS={std:'Thường (Standard)',flex:'Flex – rẻ 50%, chậm hơn',fast:'Fast – nhanh hơn, đắt gấp 2'};
+const TIER_PARAM={flex:'flex',fast:'priority'};
+function curTier(){return store.get('tier','std')}
+function priceAt(m,t){m=String(m).toLowerCase();const P=PRICES[m];if(P)return P[t]||null;
+  if(t!=='std')return null;if(/luna|nano|mini/.test(m))return[.10,.50];if(/terra/.test(m))return[1,5];if(/astra/.test(m))return[10,50];if(/sol/.test(m))return[2,10];return null}
+function price(m){return priceAt(m,curTier())||priceAt(m,'std')}
+function hasTier(m,t){return t==='std'||!!priceAt(m,t)}
 const store={get(k,d){try{const v=localStorage.getItem('bdb_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('bdb_'+k,JSON.stringify(v))}catch(e){}}};
 let N=store.get('n',3),busy=false,S=null,usage={};
 
@@ -154,37 +175,50 @@ const STEPDEF=[
 const PRESETS={save:{analyze:'gpt-6-luna',write:'gpt-6-luna',sim:'gpt-6-luna',check:'gpt-6-luna',rewrite:'gpt-6-luna'},
   balance:{analyze:'gpt-6.1-terra',write:'gpt-6.1-terra',sim:'gpt-6-luna',check:'gpt-6.1-terra',rewrite:'gpt-6.1-terra'},
   pro:{analyze:'gpt-6.1-sol',write:'gpt-6.1-sol',sim:'gpt-6.1-terra',check:'gpt-6.1-sol',rewrite:'gpt-6.1-sol'}};
-const CATALOG=[['gpt-6-luna','rẻ nhất'],['gpt-6.1-terra','viết tốt, giá vừa'],['gpt-6.1-sol','cao cấp'],['gpt-6.2-sol','cao cấp, bản mới'],['gpt-6-sol','cao cấp'],['gpt-5.6-sol','đời trước'],['gpt-5.5','đời trước'],['gpt-6.2-astra','rất cao cấp'],['gpt-6-astra','mạnh nhất, đắt nhất']];
+const CATALOG=[
+ {g:'Phổ thông · dùng để viết',items:[['gpt-6-luna','rẻ nhất'],['gpt-6.1-terra','viết tốt, giá vừa'],['gpt-6.1-sol','cao cấp'],['gpt-6.2-sol','cao cấp, bản mới'],['gpt-6-sol','cao cấp'],['gpt-6.2-astra','rất cao cấp'],['gpt-6-astra','mạnh nhất']]},
+ {g:'Đời trước · vẫn dùng được',items:[['gpt-5.6-sol','khả năng cao'],['gpt-5.5',''],['gpt-5.4','chưa công bố giá'],['gpt-5.4-mini','chưa công bố giá'],['gpt-5.2','chưa công bố giá'],['chat-latest','mô hình của ChatGPT, OpenAI không khuyên dùng qua API']]},
+ {g:'Chuyên ngành · không nên dùng để viết',items:[['gpt-6-cyber','an ninh mạng, cần được cấp quyền'],['gpt-6-rosalind','nghiên cứu, cần được cấp quyền'],['gpt-6.2-astra-law','luật'],['gpt-6-astra-law','luật'],['gpt-6.2-astra-healthcare','y tế'],['gpt-6.2-sol-healthcare','y tế'],['gpt-6-astra-healthcare','y tế']]},
+ {g:'Sắp ngừng hoạt động · không nên chọn',items:[['gpt-5','ngừng 11/12/2026'],['gpt-5-mini','ngừng 11/12/2026'],['gpt-5-nano','ngừng 11/12/2026'],['o3','ngừng 11/12/2026'],['gpt-5.4-nano','ngừng 01/04/2027'],['gpt-4.1','ngừng 14/01/2027'],['gpt-4o','ngừng 14/01/2027']]}];
+const CAT_IDS=CATALOG.flatMap(g=>g.items.map(i=>i[0]));
 (()=>{if(store.get('m_write',null))return;const o=store.get('m_main',null),l=store.get('m_light',null);if(!o)return;STEPDEF.forEach(x=>store.set('m_'+x.k,x.k==='sim'?(l||o):o))})();
 const mode=()=>store.get('mode','balance');
 function modelFor(role){return store.get('m_'+role,PRESETS.balance[role]||PRESETS.balance.write)}
 function modelName(){return modelFor('write')}
 const f$=v=>'$'+(v<0.01?v.toFixed(4):v<1?v.toFixed(3):v.toFixed(2));
-function stepCost(k,m){const p=price(m),t=STEPDEF.find(x=>x.k===k).t;return p?(t[0]*p[0]+t[1]*p[1])/1e6:null}
-function runCost(sel){let c=0;for(const x of STEPDEF){const v=stepCost(x.k,sel[x.k]);if(v==null)return null;c+=v}return c}
-function optLabel(id,desc){const p=price(id);return `${id}${desc?' — '+desc:''}${p?` · $${p[0]} / $${p[1]}`:' · chưa rõ giá'}`}
-function fillSel(sel,val){const acct=store.get('acct',[]);const ids=CATALOG.map(c=>c[0]);
-  const extra=acct.filter(id=>!ids.includes(id));if(val&&!ids.includes(val)&&!extra.includes(val))extra.unshift(val);
-  sel.innerHTML=CATALOG.map(([id,d])=>`<option value="${esc(id)}">${esc(optLabel(id,d))}${acct.length&&!acct.includes(id)?' (tài khoản chưa có)':''}</option>`).join('')
-    +(extra.length?`<optgroup label="Có trong tài khoản của bạn">${extra.map(id=>`<option value="${esc(id)}">${esc(optLabel(id,''))}</option>`).join('')}</optgroup>`:'')
+function stepCost(k,m,tier){const p=tier?priceAt(m,tier):price(m),t=STEPDEF.find(x=>x.k===k).t;return p?(t[0]*p[0]+t[1]*p[1])/1e6:null}
+function runCost(sel,tier){let c=0;for(const x of STEPDEF){const v=stepCost(x.k,sel[x.k],tier);if(v==null)return null;c+=v}return c}
+function optLabel(id,desc){const t=curTier(),p=priceAt(id,t),ps=priceAt(id,'std');
+  const pr=p?` · $${p[0]} / $${p[1]}`:ps?` · $${ps[0]} / $${ps[1]}${t!=='std'?' (không có '+t+', tính giá thường)':''}`:' · chưa rõ giá';return `${id}${desc?' — '+desc:''}${pr}`}
+function fillSel(sel,val){const acct=store.get('acct',[]);
+  const extra=acct.filter(id=>!CAT_IDS.includes(id));if(val&&!CAT_IDS.includes(val)&&!extra.includes(val))extra.unshift(val);
+  sel.innerHTML=CATALOG.map(g=>`<optgroup label="${esc(g.g)}">${g.items.map(([id,d])=>`<option value="${esc(id)}">${esc(optLabel(id,d))}${acct.length&&!acct.includes(id)?' (tài khoản chưa có)':''}</option>`).join('')}</optgroup>`).join('')
+    +(extra.length?`<optgroup label="Khác · có trong tài khoản của bạn">${extra.map(id=>`<option value="${esc(id)}">${esc(optLabel(id,''))}</option>`).join('')}</optgroup>`:'')
     +'<option value="__custom">Khác… (tự gõ tên)</option>';sel.value=val}
+function priceTable(){const cols=['std','flex','fast','ultra','batch'],H={std:'Thường',flex:'Flex',fast:'Fast',ultra:'Ultrafast*',batch:'Batch*'};
+  const rows=Object.keys(PRICES).map(m=>`<tr><td>${esc(m)}</td>${cols.map(c=>{const p=PRICES[m][c];return `<td class="num">${p?`$${p[0]} / $${p[1]}`:'–'}</td>`}).join('')}<td class="num">${f$(runCost(Object.fromEntries(STEPDEF.map(x=>[x.k,m])),'std')||0)}</td></tr>`).join('');
+  return `<div class="scroll"><table><thead><tr><th>Mô hình</th>${cols.map(c=>`<th class="num">${H[c]}</th>`).join('')}<th class="num">1 lần chạy (Thường)</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <p class="hint">Giá USD trên 1 triệu token (vào / ra). "–" = mức đó không có cho mô hình này. *Ultrafast và Batch chỉ để tham khảo: app không dùng được (Batch trả kết quả sau nhiều giờ). Ultrafast của gpt-6.2 đang là giá khuyến mãi đến 28/02/2027. gpt-5.4, gpt-5.4-mini, gpt-5.2 chưa công bố giá.</p>`}
 function drawStepSel(vals){$('stepSel').innerHTML=STEPDEF.map(x=>`<div class="ss"><div class="t"><b>${x.n}</b><em class="${x.imp==='Bước phụ'?'':'k'}">${x.imp}</em></div><p>${x.d}</p>
   <select id="ms_${x.k}" aria-label="Mô hình cho ${x.n}"></select><input id="mc_${x.k}" placeholder="Gõ tên mô hình" style="display:none;margin-top:6px"><div class="c" id="mx_${x.k}"></div></div>`).join('');
   STEPDEF.forEach(x=>{fillSel($('ms_'+x.k),vals[x.k]);$('ms_'+x.k).addEventListener('change',syncSet);$('mc_'+x.k).addEventListener('input',syncSet)})}
 function curSel(){const o={};STEPDEF.forEach(x=>{const s=$('ms_'+x.k);o[x.k]=(s.value==='__custom'?$('mc_'+x.k).value.trim():s.value)||PRESETS.balance[x.k]});return o}
 function presetOf(sel){for(const [k,v] of Object.entries(PRESETS))if(STEPDEF.every(x=>v[x.k]===sel[x.k]))return k;return 'custom'}
-function syncSet(){const sel=curSel();STEPDEF.forEach(x=>{$('mc_'+x.k).style.display=$('ms_'+x.k).value==='__custom'?'block':'none';const c=stepCost(x.k,sel[x.k]);$('mx_'+x.k).textContent=c!=null?`Bước này ~${f$(c)} mỗi lần chạy`:'Chưa rõ giá'});
+function syncSet(){const _o=curTier();if($('tierSel').value)store.set('tier',$('tierSel').value);const sel=curSel();STEPDEF.forEach(x=>{$('mc_'+x.k).style.display=$('ms_'+x.k).value==='__custom'?'block':'none';const c=stepCost(x.k,sel[x.k]);$('mx_'+x.k).textContent=(c!=null?`Bước này ~${f$(c)} mỗi lần chạy`:'Chưa rõ giá')+(curTier()!=='std'&&!hasTier(sel[x.k],curTier())?` · mô hình này không có ${curTier()}, chạy giá Thường`:'')});
   document.querySelector(`input[name=mode][value=${presetOf(sel)}]`).checked=true;const t=runCost(sel);
-  $('setCost').innerHTML=t!=null?`<b style="color:var(--ink)">Tổng ước tính ~${f$(t)} mỗi lần chạy (3 bài)</b> · $5 ≈ ${Math.floor(5/t)} lần ≈ ${Math.floor(5/t)*3} bài. Trừ hao 20–50%.`:'Có mô hình chưa rõ giá nên chưa tính được tổng.'}
+  $('setCost').innerHTML=t!=null?`<b style="color:var(--ink)">Tổng ước tính ~${f$(t)} mỗi lần chạy (3 bài)</b> · $5 ≈ ${Math.floor(5/t)} lần ≈ ${Math.floor(5/t)*3} bài. Trừ hao 20–50%.`:'Có mô hình chưa rõ giá nên chưa tính được tổng.';store.set('tier',_o)}
 function openSet(){$('key').value=store.get('key','');$('budget').value=store.get('budget','')||'';$('spentTxt').textContent=spentText();
-  const v={};STEPDEF.forEach(x=>v[x.k]=modelFor(x.k));drawStepSel(v);syncSet();$('setMsg').textContent='';$('set').showModal()}
+  $('tierSel').innerHTML=Object.entries(TIERS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');$('tierSel').value=curTier();
+  const v={};STEPDEF.forEach(x=>v[x.k]=modelFor(x.k));drawStepSel(v);syncSet();$('ptable').innerHTML=priceTable();$('setMsg').textContent='';$('set').showModal()}
+$('tierSel').onchange=()=>{const old=curTier();store.set('tier',$('tierSel').value);const sel=curSel();drawStepSel(sel);syncSet();store.set('tier',old)};
 $('modes').addEventListener('change',e=>{const k=e.target.value;if(PRESETS[k]){drawStepSel(PRESETS[k])}syncSet()});
 $('openSet').onclick=openSet;$('closeSet').onclick=()=>$('set').close();
-$('saveSet').onclick=()=>{const sel=curSel();const bu=parseFloat($('budget').value);store.set('budget',isFinite(bu)&&bu>0?bu:0);wallet();store.set('key',$('key').value.trim());
+$('saveSet').onclick=()=>{store.set('tier',$('tierSel').value||'std');const sel=curSel();const bu=parseFloat($('budget').value);store.set('budget',isFinite(bu)&&bu>0?bu:0);wallet();store.set('key',$('key').value.trim());
   STEPDEF.forEach(x=>store.set('m_'+x.k,sel[x.k]));store.set('mode',presetOf(sel));$('set').close();hint()};
-$('testKey').onclick=async()=>{const key=$('key').value.trim();const ms=[...new Set(Object.values(curSel()))];$('setMsg').textContent='Đang thử '+ms.join(', ')+'…';
+$('testKey').onclick=async()=>{const _t=curTier();store.set('tier',$('tierSel').value||'std');try{await testKeys()}finally{store.set('tier',_t)}};
+async function testKeys(){const key=$('key').value.trim();const ms=[...new Set(Object.values(curSel()))];$('setMsg').textContent='Đang thử '+ms.join(', ')+'…';
   const out=[];for(const m of ms){try{await callOnce('Trả về JSON {"ok":true}',{key,model:m});out.push(`✓ ${m}`)}catch(e){out.push(`✗ ${m}: ${friendly(e)}`)}}
-  $('setMsg').textContent=out.join(' · ')+(out.some(x=>x[0]==='✗')?' — bấm "Tự dò mô hình" để xem tài khoản có mô hình nào.':' — Bấm Lưu.')};
+  $('setMsg').textContent=out.join(' · ')+(out.some(x=>x[0]==='✗')?' — bấm "Tự dò mô hình" để xem tài khoản có mô hình nào.':' — Bấm Lưu.')}
 $('loadModels').onclick=async()=>{const k=$('key').value.trim();if(!k){$('setMsg').textContent='Dán khóa API trước.';return}$('setMsg').textContent='Đang dò mô hình trong tài khoản…';
   try{const ids=await listModels(k);if(!ids.length){$('setMsg').textContent='Tài khoản chưa có mô hình nào dùng được.';return}store.set('acct',ids);
     const sel=curSel();STEPDEF.forEach(x=>{if(!ids.includes(sel[x.k]))sel[x.k]=pickTier(ids,tierOf(sel[x.k]))||sel[x.k]});drawStepSel(sel);syncSet();
@@ -193,7 +227,7 @@ $('loadModels').onclick=async()=>{const k=$('key').value.trim();if(!k){$('setMsg
 function tierOf(m){m=String(m);if(/luna|nano|mini/i.test(m))return'cheap';if(/terra/i.test(m))return'mid';return'top'}
 function hint(){const k=store.get('key','');const nm={save:'Tiết kiệm',balance:'Cân bằng',pro:'Cao cấp',custom:'Tự chọn'}[mode()]||'Tự chọn';
   const v={};STEPDEF.forEach(x=>v[x.k]=modelFor(x.k));const t=runCost(v);
-  $('hint').textContent=k?`Gói mô hình: ${nm} · ~${t!=null?f$(t):'?'} mỗi lần chạy. Đổi trong "Cài đặt API". Mỗi lần chạy khoảng 1–3 phút.`:'Chưa có khóa API. Bấm "Cài đặt API" ở góc trên.'}
+  $('hint').textContent=k?`Gói mô hình: ${nm} · mức giá ${({std:'Thường',flex:'Flex',fast:'Fast'})[curTier()]} · ~${t!=null?f$(t):'?'} mỗi lần chạy. Đổi trong "Cài đặt API". Mỗi lần chạy khoảng 1–3 phút.`:'Chưa có khóa API. Bấm "Cài đặt API" ở góc trên.'}
 hint();
 const fmt$=v=>'$'+(v<0.01?v.toFixed(4):v.toFixed(2));
 function spent(){return store.get('spent',{usd:0,runs:0,tin:0,tout:0,unknown:0})}
@@ -223,9 +257,11 @@ function addUse(m,i,o){const u=usage[m]=usage[m]||{i:0,o:0};u.i+=i||0;u.o+=o||0}
 async function callOnce(prompt,s){
   let j,text,first;
   try{
-    j=await post('https://api.openai.com/v1/responses',{model:s.model,input:prompt,text:{format:{type:'json_object'}},max_output_tokens:16000},s.key);
+    const st=TIER_PARAM[curTier()]&&hasTier(s.model,curTier())?{service_tier:TIER_PARAM[curTier()]}:{};
+    try{j=await post('https://api.openai.com/v1/responses',{model:s.model,input:prompt,text:{format:{type:'json_object'}},max_output_tokens:16000,...st},s.key)}
+    catch(e0){if(st.service_tier&&/service_tier|tier/i.test(e0.message)){j=await post('https://api.openai.com/v1/responses',{model:s.model,input:prompt,text:{format:{type:'json_object'}},max_output_tokens:16000},s.key);s.noTier=true}else throw e0}
     text=j.output_text||(j.output||[]).filter(o=>o.type==='message').flatMap(o=>o.content||[]).filter(c=>c.type==='output_text').map(c=>c.text).join('');
-    addUse(s.model,j.usage?.input_tokens,j.usage?.output_tokens);
+    addUse(s.noTier?s.model+'@std':s.model,j.usage?.input_tokens,j.usage?.output_tokens);
   }catch(e){
     if(e.status===401||e.status===429||!e.status)throw e;first=e;
     try{j=await post('https://api.openai.com/v1/chat/completions',{model:s.model,messages:[{role:'user',content:prompt}],response_format:{type:'json_object'}},s.key)}
@@ -417,8 +453,8 @@ async function run(){
   }finally{busy=false;$('run').disabled=false}
 }
 function toks(){let i=0,o=0;for(const u of Object.values(usage)){i+=u.i;o+=u.o}return[i,o]}
-function costByModel(){return Object.entries(usage).map(([m,u])=>{const p=price(m);return{m,i:u.i,o:u.o,c:p?(u.i*p[0]+u.o*p[1])/1e6:null}})}
-function cost(){let c=0;for(const [m,u] of Object.entries(usage)){const p=price(m);if(!p)return null;c+=(u.i*p[0]+u.o*p[1])/1e6}return c}
+function costByModel(){return Object.entries(usage).map(([m,u])=>{const p=m.endsWith('@std')?priceAt(m.slice(0,-4),'std'):price(m);return{m,i:u.i,o:u.o,c:p?(u.i*p[0]+u.o*p[1])/1e6:null}})}
+function cost(){let c=0;for(const [m,u] of Object.entries(usage)){const p=m.endsWith('@std')?priceAt(m.slice(0,-4),'std'):price(m);if(!p)return null;c+=(u.i*p[0]+u.o*p[1])/1e6}return c}
 
 async function recheck(){
   if(busy||!S)return;busy=true;usage={};
