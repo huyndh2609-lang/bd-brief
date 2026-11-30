@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BD · Brief → Content</title>
+<style>
+/* VOICE: công cụ làm việc, gọn, rõ trạng thái
+   IDEA: dây chuyền: Đọc brief → Viết → So trùng → Kiểm brief → Duyệt cuối
+   PICTURE: thanh 5 bước khi chạy; chỉ hiện bài khi đã kiểm xong
+   COLOUR and TYPE: navy #0B1530, xanh chanh #C6FF3D, cam đỏ báo lỗi; font hệ thống
+   LAYOUT: cột trái nhập, cột phải kết quả; điện thoại xếp dọc */
+:root{color-scheme:dark;--bg:#0B1530;--panel:#111F44;--line:#24356A;--ink:#EAF0FF;--mute:#9AA6C8;--lime:#C6FF3D;--bad:#FF7A59;--ok:#7EE08A}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Be Vietnam Pro","Segoe UI",system-ui,-apple-system,sans-serif;overflow-x:clip}
+header{display:flex;align-items:center;gap:12px;padding:14px max(4vw,16px);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.logo{width:34px;height:34px;border-radius:9px;background:var(--lime);color:var(--bg);display:grid;place-items:center;font-weight:800;font-size:14px}
+header h1{font-size:18px;margin:0;font-weight:800}header p{margin:0;color:var(--mute);font-size:13px}
+header .sp{margin-left:auto}
+.wallet{font-variant-numeric:tabular-nums;font-size:14px}.wallet b{color:var(--lime)}
+.costbox{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.costbox div{background:#0A1430;border:1px solid var(--line);border-radius:12px;padding:10px}.costbox b{display:block;font-size:20px;font-variant-numeric:tabular-nums}.costbox span{color:var(--mute);font-size:13px}
+main{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:20px;padding:20px max(4vw,16px);max-width:1500px;margin:0 auto}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.side{align-self:start}@media(min-width:901px){.side{position:sticky;top:16px}}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 6px;color:var(--mute)}
+textarea,input,select{width:100%;background:#0A1430;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:10px 12px;font:16px/1.5 inherit;font-family:inherit}
+textarea{resize:vertical}#brief{min-height:220px}
+textarea:focus,input:focus,select:focus,button:focus-visible{outline:2px solid var(--lime);outline-offset:1px}
+.row{margin-top:12px}
+.counts{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.counts button{padding:0}
+.counts button[aria-pressed=true]{background:var(--lime);color:var(--bg);border-color:var(--lime);font-weight:800}
+.names{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+button{font:600 15px inherit;font-family:inherit;border-radius:10px;cursor:pointer;min-height:44px;padding:0 16px;border:1px solid var(--line);background:#0F1B3A;color:var(--ink)}
+button.go{width:100%;margin-top:14px;background:var(--lime);color:var(--bg);border:0;font-weight:800;font-size:16px}
+button:disabled{opacity:.5;cursor:not-allowed}
+.hint{color:var(--mute);font-size:13px;margin:8px 0 0}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:14px}
+.step{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;font-size:13px}
+.step b{display:block;font-size:12px;color:var(--mute);font-weight:600}.step span{font-weight:700}
+.step.run{border-color:var(--lime)}.step.run b{color:var(--lime)}
+.step.done{background:#16285A}.step.done b{color:var(--ok)}
+.step.err{border-color:var(--bad)}.step.err b{color:var(--bad)}
+@media(max-width:600px){.step{padding:8px 4px;text-align:center}.step span{display:none}}
+.status{margin:-4px 0 14px;color:var(--mute);font-size:14px;min-height:22px}
+.summary{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.badge{border-radius:999px;padding:6px 12px;font-weight:700;font-size:13px;border:1px solid var(--line)}
+.badge.ok{background:rgba(126,224,138,.12);color:var(--ok);border-color:rgba(126,224,138,.4)}
+.badge.bad{background:rgba(255,122,89,.12);color:var(--bad);border-color:rgba(255,122,89,.4)}
+.posts{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+.post h3{margin:0;font-size:16px}.post .angle{color:var(--mute);font-size:13px;margin:2px 0 10px}
+.post textarea{min-height:260px;font-size:15px}
+.post .bar{display:flex;gap:8px;margin-top:8px;align-items:center}
+.post .bar .n{color:var(--mute);font-size:13px;margin-left:auto;white-space:nowrap}
+.checks{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:6px}
+.checks li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:6px;font-size:13px}
+.checks .y{color:var(--ok);font-weight:800}.checks .x{color:var(--bad);font-weight:800}
+.checks small{display:block;color:var(--mute)}
+h2{font-size:17px;margin:22px 0 10px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.empty{color:var(--mute);text-align:center;padding:48px 16px}.empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:6px}
+.log{font-size:13px;color:var(--mute);margin:0;padding-left:18px}
+.warn{background:rgba(255,122,89,.1);border:1px solid rgba(255,122,89,.4);color:#FFD2C5;border-radius:12px;padding:12px;margin-bottom:14px}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:20px;width:min(640px,94vw);max-height:92vh;overflow:auto}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h2{margin-top:0}
+.modes{display:grid;gap:8px}
+.stepsel{display:grid;gap:10px;margin-top:12px}.ss{border:1px solid var(--line);border-radius:12px;padding:10px 12px}.ss .t{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}.ss .t b{font-size:15px}.ss .t em{font-style:normal;font-size:12px;border-radius:999px;padding:2px 8px;border:1px solid var(--line);color:var(--mute)}.ss .t em.k{color:var(--lime);border-color:rgba(198,255,61,.5)}.ss p{margin:4px 0 8px;color:var(--mute);font-size:13px}.ss .c{font-size:12px;color:var(--mute);margin-top:6px}.mode{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;align-items:start;border:1px solid var(--line);border-radius:12px;padding:10px;cursor:pointer;color:var(--ink);font-weight:400;margin:0}.mode input{width:18px;height:18px;margin-top:3px;accent-color:#C6FF3D}.mode b{display:block}.mode small{color:var(--mute)}.mode:has(input:checked){border-color:var(--lime)}
+summary{cursor:pointer;color:var(--mute);font-size:13px;font-weight:600}
+.btns{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+@media (prefers-reduced-motion:no-preference){.step.run{animation:p 1.2s ease-in-out infinite}@keyframes p{50%{box-shadow:0 0 0 3px rgba(198,255,61,.2)}}}
+</style>
+</head>
+<body>
+<header><div class="logo">BD</div><div><h1>Brief → Content</h1><p>Gõ brief, chọn số bài, bấm Chạy. Chỉ hiện kết quả khi đã kiểm tra xong.</p></div>
+<button class="sp wallet" id="wallet" title="Chi phí API trên máy này"></button><button id="openSet">Cài đặt API</button></header>
+<main>
+<section class="side card">
+  <label for="brief">Brief của dự án</label>
+  <textarea id="brief" placeholder="Dán toàn bộ brief vào đây…"></textarea>
+  <div class="row"><label>Số bài cần tạo</label><div class="counts" id="counts"></div></div>
+  <div class="row"><label>Tên kênh (không bắt buộc)</label><div class="names" id="names"></div></div>
+  <div class="row"><label for="note">Ghi chú thêm (không bắt buộc)</label><input id="note" placeholder="VD: viết tiếng Anh, đăng trên X"></div>
+  <button class="go" id="run">Chạy</button>
+  <p class="hint" id="hint"></p>
+</section>
+<section>
+  <div class="steps" id="steps"></div>
+  <p class="status" id="status" aria-live="polite"></p>
+  <div id="out"><div class="card empty"><b>Chưa có kết quả</b>Dán brief bên trái rồi bấm Chạy. Bài chỉ hiện khi đã qua đủ các bước kiểm tra.</div></div>
+</section>
+</main>
+
+<dialog id="set">
+  <h2>Cài đặt API OpenAI</h2>
+  <label for="key">Khóa API (bắt đầu bằng sk-…)</label>
+  <input id="key" type="password" autocomplete="off" placeholder="sk-...">
+  <p class="hint">Khóa chỉ lưu trong trình duyệt trên máy này, không nằm trong file. Đừng gửi khóa cho ai.</p>
+  <div class="row"><label for="budget">Số tiền đã nạp vào API ($) – để app tính tiền còn lại</label><input id="budget" type="number" min="0" step="0.01" placeholder="VD: 5"></div>
+  <p class="hint">Đã dùng trên máy này: <span id="spentTxt"></span> <button type="button" id="resetSpent" style="min-height:32px;padding:0 10px;font-size:13px">Đặt lại về 0</button></p>
+  <h2 style="margin:20px 0 4px">Mô hình cho từng bước</h2>
+  <p class="hint" style="margin-top:0">Chọn nhanh một gói, hoặc chọn riêng mô hình cho từng bước bên dưới.</p>
+  <div class="modes" id="modes" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+    <label class="mode"><input type="radio" name="mode" value="save"><span><b>Tiết kiệm</b><small>Mọi bước dùng gpt-6-luna</small></span></label>
+    <label class="mode"><input type="radio" name="mode" value="balance"><span><b>Cân bằng</b><small>Khuyên dùng: terra cho bước quan trọng, luna cho chấm trùng</small></span></label>
+    <label class="mode"><input type="radio" name="mode" value="pro"><span><b>Cao cấp</b><small>sol cho bước quan trọng, terra cho chấm trùng</small></span></label>
+    <label class="mode"><input type="radio" name="mode" value="custom"><span><b>Tự chọn</b><small>Bạn chọn từng bước</small></span></label>
+  </div>
+  <div id="stepSel" class="stepsel"></div>
+  <p class="hint" id="setCost"></p>
+  <div class="btns"><button id="loadModels">Tự dò mô hình</button><button id="testKey">Thử kết nối</button><button id="closeSet">Đóng</button><button id="saveSet" class="go" style="width:auto;margin:0">Lưu</button></div>
+  <p class="hint" id="setMsg"></p>
+</dialog>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const STEPS=['Đọc brief','Viết bài','So trùng','Kiểm brief','Duyệt cuối'];
+const LIM={ai:40,local:15,rounds:2};
+const TIER_DEF={cheap:'gpt-6-luna',mid:'gpt-6.1-terra',top:'gpt-6.1-sol'};
+const TIER_RE={cheap:[/luna/i,/nano/i,/mini/i],mid:[/terra/i,/^gpt-\d+(\.\d+)?$/i,/^gpt-\d+(\.\d+)?-/i],top:[/sol/i,/astra/i,/^gpt-\d+(\.\d+)?$/i]};
+function price(m){m=String(m).toLowerCase();const T={'gpt-6-luna':[.10,.50],'gpt-6.1-terra':[1,5],'gpt-6.1-sol':[2,10],'gpt-6.2-sol':[2,10],'gpt-6-sol':[2,10],'gpt-5.6-sol':[4,20],'gpt-5.6':[4,20],'gpt-5.5':[5,30],'gpt-6.2-astra':[8,40],'gpt-6-astra':[10,50]};
+  if(T[m])return T[m];if(/luna|nano|mini/.test(m))return[.10,.50];if(/terra/.test(m))return[1,5];if(/astra/.test(m))return[10,50];if(/sol/.test(m))return[2,10];return null}
+const store={get(k,d){try{const v=localStorage.getItem('bdb_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('bdb_'+k,JSON.stringify(v))}catch(e){}}};
+let N=store.get('n',3),busy=false,S=null,usage={};
+
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function setSteps(st){$('steps').innerHTML=STEPS.map((s,i)=>{const x=st[i]||'';return `<div class="step ${x}"><b>${i+1} · ${({run:'Đang chạy',done:'Xong',err:'Lỗi'})[x]||'Chờ'}</b><span>${s}</span></div>`}).join('')}
+function status(t){$('status').textContent=t}
+setSteps([]);
+
+/* ---------- số bài & tên kênh ---------- */
+function drawCounts(){
+  $('counts').innerHTML=[1,2,3,4,5,6].map(n=>`<button type="button" data-n="${n}" aria-pressed="${n===N}">${n}</button>`).join('');
+  const names=store.get('names',[]);
+  $('names').innerHTML=Array.from({length:N},(_,i)=>`<input id="nm${i}" aria-label="Tên kênh ${i+1}" placeholder="Kênh ${i+1}" value="${esc(names[i]||'')}">`).join('');
+}
+$('counts').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||busy)return;saveNames();N=+b.dataset.n;store.set('n',N);drawCounts()});
+function saveNames(){const cur=store.get('names',[]);for(let i=0;i<N;i++){const el=$('nm'+i);if(el)cur[i]=el.value.trim()}store.set('names',cur)}
+function getNames(){return Array.from({length:N},(_,i)=>($('nm'+i)?.value.trim())||`Kênh ${i+1}`)}
+drawCounts();
+
+/* ---------- cài đặt ---------- */
+const STEPDEF=[
+ {k:'analyze',n:'1. Đọc brief',d:'Đọc kỹ brief, tách danh sách dữ kiện, số liệu, link, yêu cầu. Bước này sai thì cả bài sai.',imp:'Quan trọng',t:[3000,1200]},
+ {k:'write',n:'2. Viết bài',d:'Viết các bài theo dữ kiện và yêu cầu, mỗi bài một phong cách. Quyết định văn hay hay dở.',imp:'Quan trọng nhất',t:[4000,3000]},
+ {k:'sim',n:'3. Chấm trùng',d:'So các bài với nhau xem có giống không. Đã có code đếm trùng chữ hỗ trợ nên dùng mô hình rẻ là đủ.',imp:'Bước phụ',t:[7000,1200]},
+ {k:'check',n:'4. Kiểm tra brief',d:'Soát từng dữ kiện, con số, tiêu đề trong từng bài so với brief. Bắt lỗi thiếu và sai.',imp:'Quan trọng',t:[12000,3000]},
+ {k:'rewrite',n:'5. Viết lại',d:'Sửa những bài bị trùng hoặc thiếu dữ kiện. Nên dùng cùng mô hình với bước Viết bài.',imp:'Quan trọng',t:[7000,1500]}];
+const PRESETS={save:{analyze:'gpt-6-luna',write:'gpt-6-luna',sim:'gpt-6-luna',check:'gpt-6-luna',rewrite:'gpt-6-luna'},
+  balance:{analyze:'gpt-6.1-terra',write:'gpt-6.1-terra',sim:'gpt-6-luna',check:'gpt-6.1-terra',rewrite:'gpt-6.1-terra'},
+  pro:{analyze:'gpt-6.1-sol',write:'gpt-6.1-sol',sim:'gpt-6.1-terra',check:'gpt-6.1-sol',rewrite:'gpt-6.1-sol'}};
+const CATALOG=[['gpt-6-luna','rẻ nhất'],['gpt-6.1-terra','viết tốt, giá vừa'],['gpt-6.1-sol','cao cấp'],['gpt-6.2-sol','cao cấp, bản mới'],['gpt-6-sol','cao cấp'],['gpt-5.6-sol','đời trước'],['gpt-5.5','đời trước'],['gpt-6.2-astra','rất cao cấp'],['gpt-6-astra','mạnh nhất, đắt nhất']];
+(()=>{if(store.get('m_write',null))return;const o=store.get('m_main',null),l=store.get('m_light',null);if(!o)return;STEPDEF.forEach(x=>store.set('m_'+x.k,x.k==='sim'?(l||o):o))})();
+const mode=()=>store.get('mode','balance');
+function modelFor(role){return store.get('m_'+role,PRESETS.balance[role]||PRESETS.balance.write)}
+function modelName(){return modelFor('write')}
+const f$=v=>'$'+(v<0.01?v.toFixed(4):v<1?v.toFixed(3):v.toFixed(2));
+function stepCost(k,m){const p=price(m),t=STEPDEF.find(x=>x.k===k).t;return p?(t[0]*p[0]+t[1]*p[1])/1e6:null}
+function runCost(sel){let c=0;for(const x of STEPDEF){const v=stepCost(x.k,sel[x.k]);if(v==null)return null;c+=v}return c}
+function optLabel(id,desc){const p=price(id);return `${id}${desc?' — '+desc:''}${p?` · $${p[0]} / $${p[1]}`:' · chưa rõ giá'}`}
+function fillSel(sel,val){const acct=store.get('acct',[]);const ids=CATALOG.map(c=>c[0]);
+  const extra=acct.filter(id=>!ids.includes(id));if(val&&!ids.includes(val)&&!extra.includes(val))extra.unshift(val);
+  sel.innerHTML=CATALOG.map(([id,d])=>`<option value="${esc(id)}">${esc(optLabel(id,d))}${acct.length&&!acct.includes(id)?' (tài khoản chưa có)':''}</option>`).join('')
+    +(extra.length?`<optgroup label="Có trong tài khoản của bạn">${extra.map(id=>`<option value="${esc(id)}">${esc(optLabel(id,''))}</option>`).join('')}</optgroup>`:'')
+    +'<option value="__custom">Khác… (tự gõ tên)</option>';sel.value=val}
+function drawStepSel(vals){$('stepSel').innerHTML=STEPDEF.map(x=>`<div class="ss"><div class="t"><b>${x.n}</b><em class="${x.imp==='Bước phụ'?'':'k'}">${x.imp}</em></div><p>${x.d}</p>
+  <select id="ms_${x.k}" aria-label="Mô hình cho ${x.n}"></select><input id="mc_${x.k}" placeholder="Gõ tên mô hình" style="display:none;margin-top:6px"><div class="c" id="mx_${x.k}"></div></div>`).join('');
+  STEPDEF.forEach(x=>{fillSel($('ms_'+x.k),vals[x.k]);$('ms_'+x.k).addEventListener('change',syncSet);$('mc_'+x.k).addEventListener('input',syncSet)})}
+function curSel(){const o={};STEPDEF.forEach(x=>{const s=$('ms_'+x.k);o[x.k]=(s.value==='__custom'?$('mc_'+x.k).value.trim():s.value)||PRESETS.balance[x.k]});return o}
+function presetOf(sel){for(const [k,v] of Object.entries(PRESETS))if(STEPDEF.every(x=>v[x.k]===sel[x.k]))return k;return 'custom'}
+function syncSet(){const sel=curSel();STEPDEF.forEach(x=>{$('mc_'+x.k).style.display=$('ms_'+x.k).value==='__custom'?'block':'none';const c=stepCost(x.k,sel[x.k]);$('mx_'+x.k).textContent=c!=null?`Bước này ~${f$(c)} mỗi lần chạy`:'Chưa rõ giá'});
+  document.querySelector(`input[name=mode][value=${presetOf(sel)}]`).checked=true;const t=runCost(sel);
+  $('setCost').innerHTML=t!=null?`<b style="color:var(--ink)">Tổng ước tính ~${f$(t)} mỗi lần chạy (3 bài)</b> · $5 ≈ ${Math.floor(5/t)} lần ≈ ${Math.floor(5/t)*3} bài. Trừ hao 20–50%.`:'Có mô hình chưa rõ giá nên chưa tính được tổng.'}
+function openSet(){$('key').value=store.get('key','');$('budget').value=store.get('budget','')||'';$('spentTxt').textContent=spentText();
+  const v={};STEPDEF.forEach(x=>v[x.k]=modelFor(x.k));drawStepSel(v);syncSet();$('setMsg').textContent='';$('set').showModal()}
+$('modes').addEventListener('change',e=>{const k=e.target.value;if(PRESETS[k]){drawStepSel(PRESETS[k])}syncSet()});
+$('openSet').onclick=openSet;$('closeSet').onclick=()=>$('set').close();
+$('saveSet').onclick=()=>{const sel=curSel();const bu=parseFloat($('budget').value);store.set('budget',isFinite(bu)&&bu>0?bu:0);wallet();store.set('key',$('key').value.trim());
+  STEPDEF.forEach(x=>store.set('m_'+x.k,sel[x.k]));store.set('mode',presetOf(sel));$('set').close();hint()};
+$('testKey').onclick=async()=>{const key=$('key').value.trim();const ms=[...new Set(Object.values(curSel()))];$('setMsg').textContent='Đang thử '+ms.join(', ')+'…';
+  const out=[];for(const m of ms){try{await callOnce('Trả về JSON {"ok":true}',{key,model:m});out.push(`✓ ${m}`)}catch(e){out.push(`✗ ${m}: ${friendly(e)}`)}}
+  $('setMsg').textContent=out.join(' · ')+(out.some(x=>x[0]==='✗')?' — bấm "Tự dò mô hình" để xem tài khoản có mô hình nào.':' — Bấm Lưu.')};
+$('loadModels').onclick=async()=>{const k=$('key').value.trim();if(!k){$('setMsg').textContent='Dán khóa API trước.';return}$('setMsg').textContent='Đang dò mô hình trong tài khoản…';
+  try{const ids=await listModels(k);if(!ids.length){$('setMsg').textContent='Tài khoản chưa có mô hình nào dùng được.';return}store.set('acct',ids);
+    const sel=curSel();STEPDEF.forEach(x=>{if(!ids.includes(sel[x.k]))sel[x.k]=pickTier(ids,tierOf(sel[x.k]))||sel[x.k]});drawStepSel(sel);syncSet();
+    $('setMsg').textContent=`Tài khoản có ${ids.length} mô hình (xem trong các ô chọn, nhóm "Có trong tài khoản của bạn"). Bấm Thử kết nối rồi Lưu.`}
+  catch(e){$('setMsg').textContent='Lỗi: '+friendly(e)}};
+function tierOf(m){m=String(m);if(/luna|nano|mini/i.test(m))return'cheap';if(/terra/i.test(m))return'mid';return'top'}
+function hint(){const k=store.get('key','');const nm={save:'Tiết kiệm',balance:'Cân bằng',pro:'Cao cấp',custom:'Tự chọn'}[mode()]||'Tự chọn';
+  const v={};STEPDEF.forEach(x=>v[x.k]=modelFor(x.k));const t=runCost(v);
+  $('hint').textContent=k?`Gói mô hình: ${nm} · ~${t!=null?f$(t):'?'} mỗi lần chạy. Đổi trong "Cài đặt API". Mỗi lần chạy khoảng 1–3 phút.`:'Chưa có khóa API. Bấm "Cài đặt API" ở góc trên.'}
+hint();
+const fmt$=v=>'$'+(v<0.01?v.toFixed(4):v.toFixed(2));
+function spent(){return store.get('spent',{usd:0,runs:0,tin:0,tout:0,unknown:0})}
+function spentText(){const s=spent();return `${fmt$(s.usd)} cho ${s.runs} lần chạy${s.unknown?` (+${s.unknown} lần chưa rõ giá)`:''}`}
+function addSpent(c,tin,tout,isRun){const s=spent();if(c==null)s.unknown++;else s.usd+=c;if(isRun)s.runs++;s.tin+=tin;s.tout+=tout;store.set('spent',s);wallet()}
+function wallet(){const s=spent(),b=store.get('budget',0);const w=$('wallet');
+  w.innerHTML=b?`Đã dùng <b>${fmt$(s.usd)}</b> / ${fmt$(b)} · còn ~<b>${fmt$(Math.max(0,b-s.usd))}</b>`:`Đã dùng <b>${fmt$(s.usd)}</b> · ${s.runs} lần chạy`}
+$('wallet').onclick=()=>openSet();
+$('resetSpent').onclick=()=>{store.set('spent',{usd:0,runs:0,tin:0,tout:0,unknown:0});$('spentTxt').textContent=spentText();wallet()};
+wallet();
+
+/* ---------- gọi OpenAI ---------- */
+function parseJSON(t){t=String(t||'').trim().replace(/^```(?:json)?/i,'').replace(/```$/,'').trim();try{return JSON.parse(t)}catch(e){const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a>=0&&b>a)return JSON.parse(t.slice(a,b+1));throw new Error('AI trả về sai định dạng')}}
+async function post(url,body,key){
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){const m=j?.error?.message||('HTTP '+r.status);const e=new Error(r.status===401?'Khóa API sai hoặc hết hạn.':r.status===429?'Hết hạn mức hoặc hết tiền trong tài khoản API (429). '+m:m);e.status=r.status;throw e}
+  return j;
+}
+async function listModels(key){
+  const r=await fetch('https://api.openai.com/v1/models',{headers:{'Authorization':'Bearer '+key}});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j?.error?.message||('HTTP '+r.status));
+  return (j.data||[]).map(m=>m.id).filter(id=>/^(gpt|o\d|chatgpt)/i.test(id)&&!/audio|realtime|transcribe|tts|image|search|embedding|moderation|codex/i.test(id)).sort();
+}
+function pickTier(ids,t){ids=ids.filter(id=>!/^gpt-(5|4)(-|$|o)/i.test(id)||!ids.some(x=>/^gpt-6/i.test(x)));for(const re of TIER_RE[t])for(const id of ids.slice().reverse())if(re.test(id)&&!(t!=='cheap'&&/luna|nano|mini/i.test(id)))return id;return t==='cheap'?ids[0]:null}
+function addUse(m,i,o){const u=usage[m]=usage[m]||{i:0,o:0};u.i+=i||0;u.o+=o||0}
+async function callOnce(prompt,s){
+  let j,text,first;
+  try{
+    j=await post('https://api.openai.com/v1/responses',{model:s.model,input:prompt,text:{format:{type:'json_object'}},max_output_tokens:16000},s.key);
+    text=j.output_text||(j.output||[]).filter(o=>o.type==='message').flatMap(o=>o.content||[]).filter(c=>c.type==='output_text').map(c=>c.text).join('');
+    addUse(s.model,j.usage?.input_tokens,j.usage?.output_tokens);
+  }catch(e){
+    if(e.status===401||e.status===429||!e.status)throw e;first=e;
+    try{j=await post('https://api.openai.com/v1/chat/completions',{model:s.model,messages:[{role:'user',content:prompt}],response_format:{type:'json_object'}},s.key)}
+    catch(e2){const er=new Error(e2.message+(first?' | '+first.message:''));er.status=e2.status;er.model=/model/i.test(e2.message+first.message);throw er}
+    text=j.choices?.[0]?.message?.content||'';
+    addUse(s.model,j.usage?.prompt_tokens,j.usage?.completion_tokens);
+  }
+  if(!text)throw new Error('AI không trả về nội dung (có thể do giới hạn độ dài). Bấm Chạy lại.');
+  return parseJSON(text);
+}
+async function callAI(prompt,role='write'){
+  const key=store.get('key','');if(!key)throw new Error('Chưa có khóa API. Bấm "Cài đặt API".');
+  const model=modelFor(role);
+  try{return await callOnce(prompt,{key,model})}
+  catch(e){
+    if(!e.model)throw e;
+    const ids=await listModels(key);store.set('acct',ids);const m=pickTier(ids,tierOf(model));
+    if(!m||m===model)throw new Error(`Mô hình "${model}" không dùng được: ${e.message}`);
+    store.set('m_'+role,m);const v={};STEPDEF.forEach(x=>v[x.k]=modelFor(x.k));store.set('mode',presetOf(v));hint();status(`Mô hình "${model}" không dùng được, đã tự chuyển sang "${m}". Đang chạy tiếp…`);
+    return await callOnce(prompt,{key,model:m});
+  }
+}
+function friendly(e){const m=String(e?.message||e||'không rõ');
+  if(/Failed to fetch|NetworkError|Load failed/i.test(m))return 'Không kết nối được tới OpenAI (Failed to fetch). Hãy tải file về máy và mở bằng Chrome, không mở trong khung xem trước của claude.ai. Nếu đã mở bằng Chrome: kiểm tra mạng, VPN, tiện ích chặn quảng cáo.';
+  return m}
+
+/* ---------- đo trùng bằng code ---------- */
+function words(t){return String(t).toLowerCase().replace(/https?:\/\/\S+/g,' ').replace(/[#@$]\S+/g,' ').replace(/[^\p{L}\p{N}\s]/gu,' ').split(/\s+/).filter(Boolean)}
+function grams(t,n=4){const w=words(t),s=new Set();for(let i=0;i+n<=w.length;i++)s.add(w.slice(i,i+n).join(' '));return s}
+function overlap(a,b,brief){const A=grams(a),B=grams(b),Br=grams(brief);let sh=0;for(const g of A)if(B.has(g)&&!Br.has(g))sh++;return Math.round(sh/(Math.min(A.size,B.size)||1)*100)}
+function opener(t){return words(t).slice(0,6).join(' ')}
+function pairs(n){const p=[];for(let a=1;a<=n;a++)for(let b=a+1;b<=n;b++)p.push([a,b]);return p}
+function localCheck(posts,brief){return pairs(posts.length).map(([a,b])=>({a,b,pct:overlap(posts[a-1],posts[b-1],brief),sameOpen:opener(posts[a-1])===opener(posts[b-1])&&opener(posts[a-1]).length>0}))}
+function joinPost(b){const t=String(b.tieu_de||'').trim(),c=String(b.noi_dung||'').trim();return t?`${t}\n\n${c}`:c}
+function titleOf(p){return String(p).trim().split('\n')[0].trim()}
+function digits(t){return String(t).replace(/(\d)[.,\s](?=\d)/g,'$1')}
+function literalCheck(posts,R){const must=(R.nguyen_van||[]).filter(Boolean);const nums=(R.so_lieu||[]).filter(x=>/\d/.test(x));
+  return posts.map(p=>{const lp=p.toLowerCase(),dp=digits(lp);
+    return [...must.filter(m=>!lp.includes(String(m).toLowerCase())),...nums.filter(x=>{const core=(digits(String(x).toLowerCase()).match(/\d+(?:[\/:-]\d+)*/g)||[]);return core.some(c=>!dp.includes(c))}).map(x=>'số '+x)]})}
+
+/* ---------- các bước ---------- */
+const reqText=R=>R.yeu_cau.map(y=>`${y.id}: ${y.noi_dung}`).join('\n');
+const postsText=P=>P.map((p,i)=>`BÀI ${i+1}:\n"""${p}"""`).join('\n');
+const A=()=>`${(S.R.duoc_trung||[]).join(' | ')||'(không có)'}`;
+
+function pAnalyze(brief,note){return `Bạn là biên tập viên trưởng, nhiệm vụ: đọc BRIEF thật kỹ và lập danh sách để người viết KHÔNG BỎ SÓT bất kỳ thông tin nào.
+Đọc từng câu của brief, kể cả phần ghi chú, chú thích, bảng, dấu ngoặc.
+
+1. "du_kien": MỌI dữ kiện nội dung cần đưa vào bài, mỗi dữ kiện một dòng, ghi đủ chi tiết:
+   tên dự án/sản phẩm/đối tác, sự kiện, ngày giờ, mốc thời gian, con số, phần trăm, giá, phần thưởng, số lượng,
+   tính năng, lợi ích, đối tượng, điều kiện tham gia, các bước tham gia, lời kêu gọi hành động, link, kênh liên hệ.
+   Giữ NGUYÊN số liệu, đơn vị, ngày tháng, tên riêng, cách viết hoa như trong brief. Không gộp nhiều số vào một dòng nếu là ý khác nhau.
+2. "yeu_cau": yêu cầu về cách viết: tông giọng, độ dài, định dạng, nền tảng, ngôn ngữ, điều CẤM, từ cấm, cảnh báo/disclaimer bắt buộc.
+3. "nguyen_van": chuỗi phải xuất hiện y nguyên trong mọi bài: link, hashtag, @tag, mã giới thiệu, ticker, slogan bắt buộc.
+4. "so_lieu": mọi con số/ngày tháng xuất hiện trong brief đúng như brief viết (VD: "10.000", "20%", "15/12", "2.000 USDT").
+5. "duoc_trung": cụm được phép giống nhau giữa các bài (tên riêng, link, hashtag, số liệu, slogan).
+Không tự thêm thông tin không có trong brief. Nếu brief nói "không bắt buộc" thì ghi rõ "(không bắt buộc)".
+Trả về DUY NHẤT JSON:
+{"chu_de":"...","tom_tat":"1-2 câu","ngon_ngu":"ngôn ngữ cần viết","du_kien":[{"id":"D1","noi_dung":"..."}],"yeu_cau":[{"id":"Y1","noi_dung":"..."}],"nguyen_van":["..."],"so_lieu":["..."],"duoc_trung":["..."]}
+${note?`GHI CHÚ NGƯỜI DÙNG: ${note}\n`:''}BRIEF:
+"""${brief}"""`}
+function pWrite(brief,R,names,note){const n=names.length;return `Bạn là ${n>1?n+' người viết nội dung chuyên nghiệp, mỗi người một phong cách riêng':'người viết nội dung chuyên nghiệp'}, viết bài đăng mạng xã hội cho dự án theo BRIEF.
+Viết ${n} bài cho ${n} kênh: ${names.join(', ')}.
+
+DANH SÁCH DỮ KIỆN – MỖI BÀI PHẢI CÓ ĐỦ 100%, KHÔNG ĐƯỢC THIẾU DÒNG NÀO:
+${R.du_kien.map(d=>`${d.id}: ${d.noi_dung}`).join('\n')}
+
+YÊU CẦU VỀ CÁCH VIẾT (mỗi bài phải tuân thủ):
+${R.yeu_cau.filter(y=>y.id[0]==='Y').map(y=>`${y.id}: ${y.noi_dung}`).join('\n')||'(không có)'}
+${(R.nguyen_van||[]).length?`\nCHUỖI BẮT BUỘC NGUYÊN VĂN trong mỗi bài: ${R.nguyen_van.join(' | ')}`:''}
+
+QUY TẮC CHÍNH XÁC:
+- Số liệu, ngày giờ, đơn vị, tên riêng: chép ĐÚNG như brief, không làm tròn, không đổi đơn vị, không đổi cách viết.
+- Không thêm thông tin, con số, lời hứa, cam kết lợi nhuận hay so sánh không có trong brief.
+- Điều kiện, các bước tham gia phải đủ và đúng thứ tự như brief.
+- Link và lời kêu gọi hành động phải rõ ràng, đặt ở vị trí dễ thấy.
+
+${n>1?`QUY TẮC KHÁC BIỆT GIỮA CÁC BÀI:
+- Các bài chỉ khác nhau ở CÁCH VIẾT, KHÔNG khác nhau ở dữ kiện: bài nào cũng đủ mọi dữ kiện.
+- Mỗi bài một góc kể riêng, câu mở đầu khác, cách trình bày khác (đoạn văn / gạch đầu dòng / hỏi đáp / kể chuyện / tin nhanh / danh sách đánh số), câu kết khác, giọng khác.
+- Không dùng chung câu hay cụm từ, trừ: ${(R.duoc_trung||[]).join(' | ')||'(không có)'}.
+`:''}
+TIÊU ĐỀ: MỖI bài BẮT BUỘC có tiêu đề riêng (trường "tieu_de"). Tiêu đề ngắn gọn (tối đa khoảng 15 chữ, trừ khi brief yêu cầu khác), hấp dẫn, nêu đúng điểm chính hoặc tên dự án, không giật tít sai sự thật. Nếu brief có yêu cầu về tiêu đề thì làm đúng theo brief.${n>1?' Tiêu đề các bài phải khác nhau hoàn toàn về câu chữ và kiểu (câu hỏi / con số / tuyên bố / lời mời…).':''}
+CHẤT LƯỢNG: văn tự nhiên như người thật viết, đúng chính tả và ngữ pháp, câu rõ nghĩa, không sáo rỗng, không lặp ý trong bài. Ngôn ngữ: ${R.ngon_ngu||'tiếng Việt'}.${note?`\nGHI CHÚ: ${note}`:''}
+
+CÁCH LÀM: với mỗi bài, trước khi viết hãy lập dàn ý đảm bảo phủ đủ D1 đến D${R.du_kien.length}, viết xong tự rà lại từng dữ kiện và từng con số so với brief, thiếu thì bổ sung.
+
+Trả về DUY NHẤT JSON: {"bai":[{"goc":"góc kể, 1 câu","tieu_de":"tiêu đề bài","noi_dung":"thân bài (không lặp lại tiêu đề)","da_dung":["D1","D2"]}]} với đúng ${n} phần tử.
+BRIEF GỐC (để đối chiếu):
+"""${brief}"""`}
+function pSim(P,local){return `Bạn là người kiểm duyệt độc lập. Các bài dưới đây viết từ CÙNG MỘT BRIEF cho các kênh khác nhau.
+Cùng chủ đề, cùng thông tin lấy từ brief, cùng tên dự án/link/hashtag là BÌNH THƯỜNG, KHÔNG tính là giống.
+Dòng đầu mỗi bài là tiêu đề, so cả tiêu đề. Chỉ tính giống khi: tiêu đề na ná nhau, câu chữ gần như y hệt, cùng câu mở đầu, cùng cách trình bày, cùng ví dụ/so sánh, cùng câu kết, đọc như cùng một người viết.
+Thang điểm: 0-20 khác rõ ràng · 21-40 có vài điểm na ná nhưng chấp nhận được · 41-70 giống đáng kể · 71-100 gần như một bài.
+Đo bằng máy (trùng cụm 4 chữ, đã bỏ phần lấy từ brief): ${local.map(p=>`${p.a}-${p.b}: ${p.pct}%`).join(', ')}.
+${postsText(P)}
+Trả về DUY NHẤT JSON: {"cap":[${pairs(P.length).map(([a,b])=>`{"a":${a},"b":${b},"diem":0,"cho_giong":["chỉ ghi chỗ giống thật sự"]}`).join(',')}]}`}
+function pBrief(P,R){return `Bạn là người kiểm duyệt độc lập. Với TỪNG bài, xét TỪNG mục trong danh sách (D = dữ kiện phải có, Y = yêu cầu cách viết).
+Dòng đầu mỗi bài là TIÊU ĐỀ: tiêu đề phải có, đúng nội dung, không giật tít sai sự thật (ghi vào loi_nang nếu sai).
+Với mục D: "dat": false nếu bài THIẾU dữ kiện đó, hoặc ghi SAI số liệu/ngày giờ/tên/điều kiện so với brief. So từng con số với brief.
+"dat": false CHỈ KHI yêu cầu bị thiếu hẳn, làm sai, hoặc trái với brief. Diễn đạt theo cách khác, ngắn gọn hơn, hay theo phong cách riêng vẫn tính là đạt.
+"loi_nang": lỗi nghiêm trọng bắt buộc sửa: thông tin sai so với brief, bịa thông tin không có trong brief, nội dung trái điều cấm. Không có thì [].
+"goi_y": góp ý nhỏ không bắt buộc (chính tả, câu chữ chưa mượt). Không có thì [].
+DANH SÁCH CẦN KIỂM:
+${reqText(R)}
+BRIEF (để đối chiếu thông tin):
+"""${S.brief}"""
+${postsText(P)}
+Trả về DUY NHẤT JSON: {"bai":[${P.map((_,i)=>`{"so":${i+1},"yeu_cau":[{"id":"Y1","dat":true,"ghi_chu":""}],"loi_nang":[],"goi_y":[]}`).join(',')}]}`}
+function pRewrite(P,todo){return `Bạn là biên tập viên. Viết lại CHỈ những bài được nêu. Bài khác giữ nguyên, không trả về.
+Bài viết lại phải: có ĐỦ mọi dữ kiện D (đúng số liệu, ngày giờ, tên như brief), đạt mọi yêu cầu Y, sửa hết lỗi được nêu, và khác hẳn các bài còn lại ở chỗ bị giống (đổi góc kể, câu mở đầu, cách trình bày, ví dụ, câu kết).
+Kênh: ${S.names.map((n,i)=>`Bài ${i+1} = ${n}`).join(', ')}. Ngôn ngữ: ${S.R.ngon_ngu||'tiếng Việt'}.
+Văn phải tự nhiên, đúng chính tả, không sáo rỗng, không bịa thông tin ngoài brief.
+VẤN ĐỀ CẦN SỬA:
+${Object.entries(todo).map(([n,w])=>`Bài ${n}: ${w.join('; ')}`).join('\n')}
+DỮ KIỆN (D) VÀ YÊU CẦU (Y):
+${reqText(S.R)}
+${(S.R.nguyen_van||[]).length?`Phải chứa nguyên văn: ${S.R.nguyen_van.join(' | ')}\n`:''}Được phép trùng: ${A()}.
+${postsText(P)}
+BRIEF:
+"""${S.brief}"""
+Mỗi bài viết lại phải có tiêu đề riêng, khác tiêu đề các bài còn lại (dòng đầu của mỗi bài hiện tại là tiêu đề).
+Trả về DUY NHẤT JSON: {"bai":[{"so":1,"goc":"góc kể mới","tieu_de":"tiêu đề","noi_dung":"thân bài viết lại"}]}`}
+
+function judge(){
+  const todo={};const add=(n,w)=>{(todo[n]=todo[n]||[]).push(w)};
+  for(const b of S.chk.bai||[]){for(const y of b.yeu_cau||[])if(!y.dat)add(b.so,`chưa đạt ${y.id}${y.ghi_chu?' ('+y.ghi_chu+')':''}`);for(const e of b.loi_nang||[])add(b.so,`lỗi: ${e}`)}
+  S.literal.forEach((miss,i)=>{if(miss.length)add(i+1,`thiếu hoặc sai: ${miss.join(', ')}`)});
+  S.titleIssues=S.posts.map((p,i)=>{const t=titleOf(p),lines=String(p).trim().split('\n').filter(x=>x.trim()).length;
+    if(!t||lines<2||(S.hasTitle&&S.hasTitle[i]===false))return 'thiếu tiêu đề';if(words(t).length>30)return 'tiêu đề quá dài';return ''});
+  for(let i=0;i<S.posts.length;i++)for(let j=0;j<i;j++){const a=new Set(words(titleOf(S.posts[i]))),b=words(titleOf(S.posts[j]));const sh=b.filter(w=>a.has(w)).length/Math.max(1,Math.min(a.size,b.length));if(sh>0.7&&!S.titleIssues[i])S.titleIssues[i]=`tiêu đề giống bài ${j+1}`}
+  S.titleIssues.forEach((t,i)=>{if(t)add(i+1,t)});
+  S.rw=S.rw||{};
+  const bad=S.local.map(l=>{const p=(S.sim.cap||[]).find(x=>x.a===l.a&&x.b===l.b)||{};return{...l,diem:p.diem||0,cho:p.cho_giong||[]}})
+    .filter(l=>l.diem>LIM.ai||l.pct>LIM.local||l.sameOpen).sort((x,y)=>y.diem-x.diem);
+  for(const l of bad){
+    if(todo[l.a]||todo[l.b]){const k=todo[l.a]?l.a:l.b,o=k===l.a?l.b:l.a;add(k,`khác hẳn bài ${o}${l.cho.length?' ở: '+l.cho.join('; '):''}`);continue}
+    const ra=S.rw[l.a]||0,rb=S.rw[l.b]||0;const k=ra<rb?l.a:l.b,o=k===l.a?l.b:l.a;
+    add(k,`giống bài ${o} (${l.diem}/100${l.sameOpen?', cùng câu mở đầu':''})${l.cho.length?': '+l.cho.join('; '):''}`);
+  }
+  return todo;
+}
+async function verify(st){
+  st[2]='run';st[3]='run';setSteps(st);
+  S.local=localCheck(S.posts,S.brief);S.literal=literalCheck(S.posts,S.R);
+  const [sim,chk]=await Promise.all([S.posts.length>1?callAI(pSim(S.posts,S.local),'sim'):Promise.resolve({cap:[]}),callAI(pBrief(S.posts,S.R),'check')]);
+  S.sim=sim;S.chk=chk;S.todo=judge();
+}
+
+async function run(){
+  if(busy)return;const brief=$('brief').value.trim();
+  if(!store.get('key','')){openSet();return}
+  if(!brief){status('Bạn chưa dán brief.');$('brief').focus();return}
+  saveNames();busy=true;$('run').disabled=true;usage={};
+  const names=getNames(),note=$('note').value.trim(),st=[];
+  $('out').innerHTML='<div class="card empty"><b>Đang làm…</b>Bài sẽ hiện khi đã kiểm tra xong.</div>';
+  S={brief,names,note,log:[],rw:{},model:STEPDEF.map(x=>modelFor(x.k)).filter((v,i,a)=>a.indexOf(v)===i).join(' + ')};
+  try{
+    st[0]='run';setSteps(st);status('Đang đọc brief và tách yêu cầu…');
+    S.R=await callAI(pAnalyze(brief,note),'analyze');S.R.du_kien=(S.R.du_kien||[]).filter(d=>d&&d.noi_dung);S.R.yeu_cau=(S.R.yeu_cau||[]).filter(y=>y&&y.noi_dung);
+    if(!S.R.du_kien.length&&!S.R.yeu_cau.length)throw new Error('Không tách được dữ kiện từ brief.');
+    S.R.du_kien.forEach((d,i)=>d.id='D'+(i+1));S.R.yeu_cau.forEach((y,i)=>y.id='Y'+(i+1));S.R.yeu_cau=[...S.R.du_kien.map(d=>({id:d.id,noi_dung:d.noi_dung,fact:true})),...S.R.yeu_cau];
+    st[0]='done';st[1]='run';setSteps(st);S.log.push(`Tách được ${S.R.du_kien.length} dữ kiện, ${S.R.yeu_cau.length-S.R.du_kien.length} yêu cầu cách viết${(S.R.nguyen_van||[]).length?`, ${S.R.nguyen_van.length} chuỗi nguyên văn`:''}${(S.R.so_lieu||[]).length?`, ${S.R.so_lieu.length} số liệu`:''}.`);
+    status(`Đang viết ${N} bài…`);
+    const W=await callAI(pWrite(brief,S.R,names,note),'write');
+    S.posts=(W.bai||[]).slice(0,N).map(b=>b.noi_dung?joinPost(b):'');S.hasTitle=(W.bai||[]).slice(0,N).map(b=>!!String(b.tieu_de||'').trim());S.angles=(W.bai||[]).slice(0,N).map(b=>b.goc||'');
+    if(S.posts.length<N||S.posts.some(p=>!p.trim()))throw new Error(`AI chưa viết đủ ${N} bài. Bấm Chạy lại.`);
+    st[1]='done';S.log.push(`Viết xong ${N} bài.`);
+    let round=0;
+    while(true){
+      status(round?`Vòng ${round}: kiểm tra lại…`:(N>1?'Đang so trùng và kiểm tra từng yêu cầu brief…':'Đang kiểm tra từng yêu cầu brief…'));
+      await verify(st);
+      const bad=Object.keys(S.todo);S.log.push(`${round?'Kiểm tra sau vòng '+round:'Kiểm tra lần đầu'}: ${bad.length?bad.map(k=>`bài ${k} – ${S.todo[k].join('; ')}`).join(' · '):'tất cả đạt'}.`);
+      const sig=bad.map(k=>k+':'+S.todo[k].length).join(',');
+      if(!bad.length||round>=LIM.rounds)break;
+      if(round&&sig===S.lastSig){S.log.push('Dừng sớm: viết lại không cải thiện thêm.');break}S.lastSig=sig;
+      round++;st[2]='done';st[3]='done';st[1]='run';setSteps(st);status(`Vòng ${round}/${LIM.rounds}: đang viết lại bài ${bad.join(', ')}…`);
+      const RW=await callAI(pRewrite(S.posts,S.todo),'rewrite');
+      for(const b of RW.bai||[]){const k=(b.so|0)-1;if(k>=0&&k<N&&b.noi_dung&&S.todo[k+1]){S.posts[k]=joinPost(b);S.hasTitle[k]=!!String(b.tieu_de||'').trim();if(b.goc)S.angles[k]=b.goc;S.rw[k+1]=(S.rw[k+1]||0)+1}}
+      st[1]='done';S.log.push(`Vòng ${round}: viết lại bài ${bad.join(', ')}.`);
+    }
+    st[2]='done';st[3]='done';st[4]='done';setSteps(st);
+    S.cost=cost();S.tok=toks();S.byModel=costByModel();addSpent(S.cost,S.tok[0],S.tok[1],true);S.at=new Date().toLocaleString('vi-VN');store.set('last',S);
+    status(Object.keys(S.todo).length?'Đã kiểm tra xong, nhưng vẫn còn điểm cần bạn xem tay (đánh dấu đỏ).':`Đã kiểm tra xong: ${N>1?N+' bài khác nhau và ':''}đạt đủ yêu cầu brief.`);
+    render();
+  }catch(e){
+    const k=st.findIndex(x=>x==='run');if(k>=0)st[k]='err';setSteps(st);
+    {const t=toks();if(t[0]+t[1])addSpent(cost(),t[0],t[1],false)}status('Có lỗi: '+friendly(e));$('out').innerHTML='<div class="card empty"><b>Chưa có kết quả</b>Sửa lỗi phía trên rồi bấm Chạy lại.</div>';
+  }finally{busy=false;$('run').disabled=false}
+}
+function toks(){let i=0,o=0;for(const u of Object.values(usage)){i+=u.i;o+=u.o}return[i,o]}
+function costByModel(){return Object.entries(usage).map(([m,u])=>{const p=price(m);return{m,i:u.i,o:u.o,c:p?(u.i*p[0]+u.o*p[1])/1e6:null}})}
+function cost(){let c=0;for(const [m,u] of Object.entries(usage)){const p=price(m);if(!p)return null;c+=(u.i*p[0]+u.o*p[1])/1e6}return c}
+
+async function recheck(){
+  if(busy||!S)return;busy=true;usage={};
+  S.posts=S.posts.map((_,i)=>$('p'+i).value);const st=['done','done'];setSteps(st);status('Đang kiểm tra lại bản bạn đã sửa…');
+  try{await verify(st);S.log.push('Kiểm tra lại sau khi sửa tay.');setSteps(['done','done','done','done','done']);{const c=cost(),t=toks();addSpent(c,t[0],t[1],false);S.cost=(S.cost||0)+(c||0);S.tok=[(S.tok?.[0]||0)+t[0],(S.tok?.[1]||0)+t[1]];S.byModel=[...(S.byModel||[]),...costByModel()]}store.set('last',S);
+    status(Object.keys(S.todo).length?'Vẫn còn điểm chưa đạt (đánh dấu đỏ).':'Đạt hết.');render()}
+  catch(e){setSteps(['done','done','err']);status('Có lỗi khi kiểm tra: '+friendly(e))}
+  finally{busy=false}
+}
+
+/* ---------- hiển thị ---------- */
+function render(){
+  const n=S.posts.length,maxAI=Math.max(0,...(S.sim.cap||[]).map(p=>p.diem||0)),maxL=Math.max(0,...S.local.map(p=>p.pct));
+  const simOk=n<2||(maxAI<=LIM.ai&&maxL<=LIM.local&&!S.local.some(l=>l.sameOpen));
+  const fails=(S.chk.bai||[]).reduce((s,b)=>s+(b.yeu_cau||[]).filter(y=>!y.dat).length+(b.loi_nang||[]).length,0)+S.literal.reduce((s,m)=>s+m.length,0)+(S.titleIssues||[]).filter(Boolean).length;
+  let h='';
+  if(Object.keys(S.todo).length)h+=`<div class="warn">Sau ${LIM.rounds} vòng tự sửa vẫn còn: ${esc(Object.entries(S.todo).map(([k,w])=>`bài ${k} – ${w.join('; ')}`).join(' · '))}. Bạn có thể sửa tay rồi bấm "Kiểm tra lại".</div>`;
+  h+=`<div class="summary">${n>1?`<span class="badge ${simOk?'ok':'bad'}">${simOk?`✓ ${n} bài khác nhau`:'✗ Còn chỗ giống'} · AI chấm cao nhất ${maxAI}/100</span>`:''}<span class="badge ${fails?'bad':'ok'}">${fails?`✗ ${fails} điểm chưa đạt`:`✓ Đủ ${(S.R.du_kien||[]).length} dữ kiện · đạt ${S.R.yeu_cau.length-(S.R.du_kien||[]).length} yêu cầu`}</span><span class="badge">${esc(S.R.chu_de||'')}</span>${S.cost!=null?`<span class="badge">Lần này ≈ ${fmt$(S.cost)}</span>`:''}</div>`;
+  h+=`<div class="posts">${S.posts.map((p,i)=>{const B=(S.chk.bai||[]).find(b=>b.so===i+1)||{yeu_cau:[],loi_nang:[],goi_y:[]};const miss=S.literal[i]||[];
+    return `<article class="card post"><h3>${esc(S.names[i])}</h3><p class="angle">${esc(S.angles[i]||'')}</p>
+    <textarea id="p${i}" aria-label="Bài ${i+1}">${esc(p)}</textarea>
+    <div class="bar"><button class="cp" data-i="${i}">Sao chép</button><span class="n">${words(p).length} chữ</span></div>
+    <ul class="checks">${S.R.yeu_cau.map(y=>{const r=(B.yeu_cau||[]).find(x=>x.id===y.id);const ok=r?r.dat:true;return `<li><span class="${ok?'y':'x'}">${ok?'✓':'✗'}</span><span>${y.fact?'<b style="color:var(--mute);font-weight:600">Dữ kiện · </b>':''}${esc(y.noi_dung)}${!ok&&r?.ghi_chu?`<small>${esc(r.ghi_chu)}</small>`:''}</span></li>`}).join('')}
+    ${((S.R.nguyen_van||[]).length||(S.R.so_lieu||[]).length)?`<li><span class="${miss.length?'x':'y'}">${miss.length?'✗':'✓'}</span><span>Đủ link/hashtag/số liệu (code soát)${miss.length?`<small>Thiếu hoặc sai: ${esc(miss.join(', '))}</small>`:''}</span></li>`:''}
+    <li><span class="${S.titleIssues?.[i]?'x':'y'}">${S.titleIssues?.[i]?'✗':'✓'}</span><span>Tiêu đề${S.titleIssues?.[i]?`<small>${esc(S.titleIssues[i])}</small>`:`<small>${esc(titleOf(p))}</small>`}</span></li>${(B.loi_nang||[]).map(e=>`<li><span class="x">✗</span><span>${esc(e)}</span></li>`).join('')}${(B.goi_y||[]).map(e=>`<li><span style="color:var(--mute)">•</span><span style="color:var(--mute)">Gợi ý: ${esc(e)}</span></li>`).join('')}</ul></article>`}).join('')}</div>
+  <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button id="re">Kiểm tra lại sau khi sửa tay</button><button id="cpall">Sao chép tất cả</button></div>`;
+  if(n>1)h+=`<h2>So sánh độ trùng</h2><div class="card scroll"><table><thead><tr><th>Cặp</th><th class="num">AI chấm (≤${LIM.ai})</th><th class="num">Trùng cụm chữ (≤${LIM.local}%)</th><th>Chỗ giống</th></tr></thead><tbody>
+  ${S.local.map(l=>{const p=(S.sim.cap||[]).find(x=>x.a===l.a&&x.b===l.b)||{};return `<tr><td>${l.a} – ${l.b}</td><td class="num" style="color:${(p.diem||0)>LIM.ai?'var(--bad)':'var(--ok)'}">${p.diem??'–'}</td><td class="num" style="color:${l.pct>LIM.local?'var(--bad)':'var(--ok)'}">${l.pct}%</td><td>${esc([l.sameOpen?'Cùng câu mở đầu':'',...(p.cho_giong||[])].filter(Boolean).join('; ')||'Không đáng kể')}</td></tr>`}).join('')}</tbody></table></div>`;
+  h+=`<h2>Dữ kiện và yêu cầu tách từ brief</h2><div class="card"><p style="margin:0 0 8px;color:var(--mute)">${esc(S.R.tom_tat||'')}</p><ol style="margin:0;padding-left:18px">${S.R.yeu_cau.map(y=>`<li>${y.fact?'<b>Dữ kiện:</b> ':'<b>Cách viết:</b> '}${esc(y.noi_dung)}</li>`).join('')}</ol>${(S.R.nguyen_van||[]).length?`<p class="hint">Bắt buộc nguyên văn: ${esc(S.R.nguyen_van.join(' · '))}</p>`:''}${(S.R.so_lieu||[]).length?`<p class="hint">Số liệu phải đúng: ${esc(S.R.so_lieu.join(' · '))}</p>`:''}</div>
+  <h2>Chi phí API</h2><div class="card"><div class="costbox">
+    <div><b>${S.cost!=null?fmt$(S.cost):'?'}</b><span>Lần chạy này</span></div>
+    <div><b>${S.cost!=null&&S.posts.length?fmt$(S.cost/S.posts.length):'?'}</b><span>Trung bình mỗi bài</span></div>
+    <div><b>${((S.tok?.[0]||0)+(S.tok?.[1]||0)).toLocaleString('vi-VN')}</b><span>Token (vào ${(S.tok?.[0]||0).toLocaleString('vi-VN')} · ra ${(S.tok?.[1]||0).toLocaleString('vi-VN')})</span></div>
+    <div><b>${fmt$(spent().usd)}</b><span>Tổng đã dùng trên máy này</span></div>
+    ${store.get('budget',0)?`<div><b>${fmt$(Math.max(0,store.get('budget',0)-spent().usd))}</b><span>Ước tính còn lại / ${fmt$(store.get('budget',0))}</span></div>`:''}
+  </div>
+  ${(S.byModel||[]).length?`<p class="hint">${S.byModel.map(x=>`${esc(x.m)}: ${x.c!=null?fmt$(x.c):'chưa rõ giá'}`).join(' · ')}</p>`:''}
+  <p class="hint">Số tiền là ước tính theo bảng giá và số token OpenAI báo về. Số chính xác xem ở platform.openai.com → Usage.</p></div>
+  <h2>Nhật ký</h2><div class="card"><ul class="log">${S.log.map(l=>`<li>${esc(l)}</li>`).join('')}</ul><p class="hint">${esc(S.at||'')} · ${esc(S.model||'')}</p></div>`;
+  $('out').innerHTML=h;
+}
+async function copy(t,b){try{await navigator.clipboard.writeText(t);const o=b.textContent;b.textContent='Đã chép';setTimeout(()=>b.textContent=o,1200)}catch(e){b.textContent='Hãy bôi đen để chép'}}
+$('out').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.classList.contains('cp'))copy($('p'+b.dataset.i).value,b);else if(b.id==='re')recheck();
+  else if(b.id==='cpall')copy(S.posts.map((_,i)=>`=== ${S.names[i]} ===\n${$('p'+i).value}`).join('\n\n'),b)});
+$('run').addEventListener('click',run);
+
+const last=store.get('last',null);
+if(last&&last.posts&&last.sim&&last.chk){S=last;$('brief').value=last.brief||'';setSteps(['done','done','done','done','done']);status('Kết quả lần chạy trước. Dán brief mới và bấm Chạy để làm brief khác.');render()}
+if(!store.get('key',''))setTimeout(openSet,300);
+}
+</script>
+</body>
+</html>
