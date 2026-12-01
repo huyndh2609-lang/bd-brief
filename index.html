@@ -93,7 +93,7 @@ summary{cursor:pointer;color:var(--mute);font-size:13px;font-weight:600}
   <textarea id="brief" placeholder="Dán toàn bộ brief vào đây…"></textarea>
   <div class="row"><label>Số bài cần tạo</label><div class="counts" id="counts"></div></div>
   <div class="row"><label>Tên kênh (không bắt buộc)</label><div class="names" id="names"></div></div>
-  <div class="row"><label for="note">Ghi chú thêm (không bắt buộc)</label><input id="note" placeholder="VD: viết tiếng Anh, đăng trên X"></div>
+  <div class="row"><label for="note">Yêu cầu thêm của bạn <small style="font-weight:400">(ưu tiên cao nhất, không bắt buộc)</small></label><textarea id="note" rows="3" style="min-height:84px" placeholder="VD: đăng trên X, mỗi bài dưới 280 ký tự · giọng vui, xưng mình · không dùng emoji · nhấn mạnh phần thưởng · viết bằng tiếng Anh"></textarea></div>
   <button class="go" id="run">Chạy</button>
   <p class="hint" id="hint"></p>
 </section>
@@ -463,50 +463,71 @@ const reqText=R=>R.yeu_cau.map(y=>`${y.id}: ${y.noi_dung}`).join('\n');
 const postsText=P=>P.map((p,i)=>`BÀI ${i+1}:\n"""${p}"""`).join('\n');
 const A=()=>`${(S.R.duoc_trung||[]).join(' | ')||'(không có)'}`;
 
-function pAnalyze(brief,note){return `Bạn là biên tập viên trưởng, nhiệm vụ: đọc BRIEF thật kỹ và lập danh sách để người viết KHÔNG BỎ SÓT bất kỳ thông tin nào.
-Đọc từng câu của brief, kể cả phần ghi chú, chú thích, bảng, dấu ngoặc.
-
-1. "du_kien": MỌI dữ kiện nội dung cần đưa vào bài, mỗi dữ kiện một dòng, ghi đủ chi tiết:
-   tên dự án/sản phẩm/đối tác, sự kiện, ngày giờ, mốc thời gian, con số, phần trăm, giá, phần thưởng, số lượng,
-   tính năng, lợi ích, đối tượng, điều kiện tham gia, các bước tham gia, lời kêu gọi hành động, link, kênh liên hệ.
-   Giữ NGUYÊN số liệu, đơn vị, ngày tháng, tên riêng, cách viết hoa như trong brief. Không gộp nhiều số vào một dòng nếu là ý khác nhau.
-2. "yeu_cau": yêu cầu về cách viết: tông giọng, độ dài, định dạng, nền tảng, ngôn ngữ, điều CẤM, từ cấm, cảnh báo/disclaimer bắt buộc.
-3. "nguyen_van": chuỗi phải xuất hiện y nguyên trong mọi bài: link, hashtag, @tag, mã giới thiệu, ticker, slogan bắt buộc.
-4. "so_lieu": mọi con số/ngày tháng xuất hiện trong brief đúng như brief viết (VD: "10.000", "20%", "15/12", "2.000 USDT").
-5. "duoc_trung": cụm được phép giống nhau giữa các bài (tên riêng, link, hashtag, số liệu, slogan).
-Không tự thêm thông tin không có trong brief. Nếu brief nói "không bắt buộc" thì ghi rõ "(không bắt buộc)".
+const ANGLES=[
+ {goc:'Tin nhanh – cập nhật',mo:'mở bằng thông tin mới/nóng nhất của brief trong 1 câu',dang:'các gạch đầu dòng ngắn, mỗi dòng một ý'},
+ {goc:'Phân tích giá trị',mo:'mở bằng vấn đề hoặc nhu cầu thật của người đọc mà dự án giải quyết',dang:'2–4 đoạn văn ngắn, giải thích vì sao đáng chú ý'},
+ {goc:'Hướng dẫn từng bước',mo:'mở bằng lợi ích người đọc nhận được nếu làm theo',dang:'danh sách đánh số các bước/hành động'},
+ {goc:'Kể chuyện – trải nghiệm',mo:'mở bằng một tình huống cụ thể, gần gũi (không bịa số liệu)',dang:'đoạn văn kể chuyện, ngôi thứ nhất'},
+ {goc:'Hỏi – đáp',mo:'mở bằng câu hỏi mà người đọc hay thắc mắc nhất',dang:'các cặp Hỏi/Đáp ngắn'},
+ {goc:'Góc nhìn – nhận định',mo:'mở bằng một nhận định rõ ràng dựa trên dữ kiện của brief',dang:'bình luận ngắn gọn, có lập luận'}];
+const WRITING_RULES=`CÁCH VIẾT HAY (bắt buộc):
+- Tiêu đề: ngắn (tối đa ~15 chữ nếu không có yêu cầu khác), cụ thể, có điểm chính hoặc con số/tên dự án, không giật tít sai sự thật.
+- Câu mở đầu (2 dòng đầu) phải khiến người đọc muốn đọc tiếp: cụ thể, đi thẳng vào điều quan trọng nhất với người đọc.
+- Mỗi bài có MỘT thông điệp chính rõ ràng; mọi câu phục vụ thông điệp đó.
+- Câu ngắn, đoạn 1–3 câu, dễ đọc trên điện thoại. Dùng chi tiết và con số cụ thể thay cho tính từ chung chung.
+- Xưng hô nhất quán trong bài. Văn tự nhiên như người Việt viết, không văn dịch máy.
+- Kết bằng lời kêu gọi hành động rõ ràng (làm gì, ở đâu, khi nào) kèm link nếu có.
+- Emoji tối đa 3 và chỉ khi hợp giọng (trừ khi yêu cầu khác). Hashtag chỉ dùng những cái brief/yêu cầu nêu, đặt cuối bài.
+- Độ dài: theo yêu cầu nếu có; nếu không có, khoảng 100–220 chữ, hợp với nền tảng đăng.
+TRÁNH: câu sáo rỗng kiểu "Trong thế giới … ngày nay", "Hãy cùng khám phá", "không thể bỏ lỡ", "cách mạng hóa", "đột phá", "bùng nổ", "hành trình", "đỉnh cao", "tuyệt vời"; mở bài bằng "Bạn đã sẵn sàng chưa?"; lặp tên dự án quá nhiều; câu dài lê thê; hứa hẹn lợi nhuận hay cam kết không có trong brief; bịa thông tin.`;
+const noteBlock=note=>note?`YÊU CẦU THÊM CỦA NGƯỜI DÙNG — ƯU TIÊN CAO NHẤT, phải làm đúng từng ý (nếu mâu thuẫn với brief về cách viết thì làm theo yêu cầu này; chỉ không được làm sai dữ kiện của brief):
+"""${note}"""
+`:'';
+const ctxText=R=>[['Mục tiêu bài',R.muc_tieu],['Người đọc',R.doi_tuong],['Nền tảng đăng',R.nen_tang],['Tông giọng',R.tong_giong],['Độ dài',R.do_dai],['Lời kêu gọi (CTA)',R.cta],['Ngôn ngữ',R.ngon_ngu]].filter(x=>x[1]).map(x=>`- ${x[0]}: ${x[1]}`).join('\n')||'- (brief không nêu rõ, hãy tự xác định hợp lý từ nội dung)';
+function pAnalyze(brief,note){return `Bạn là biên tập viên trưởng. Nhiệm vụ: đọc BRIEF thật kỹ (kể cả ghi chú, bảng, dấu ngoặc) và lập hồ sơ để người viết KHÔNG BỎ SÓT thông tin và viết ĐÚNG mục đích.
+${note?`\nNgười dùng có YÊU CẦU THÊM (ưu tiên cao nhất). Tách nó thành từng yêu cầu nhỏ, kiểm tra được, đưa vào "yeu_cau_them" (giữ đúng ý, không bỏ ý nào). Nếu yêu cầu thêm mâu thuẫn với brief về cách viết (giọng, độ dài, ngôn ngữ, nền tảng, định dạng), yêu cầu thêm thắng; bối cảnh bên dưới cũng phải theo yêu cầu thêm.\nYÊU CẦU THÊM:\n"""${note}"""\n`:''}
+Trả về:
+1. Bối cảnh: "muc_tieu" (bài cần đạt gì: thông báo/ra mắt/kêu gọi tham gia/airdrop/AMA…), "doi_tuong" (người đọc), "nen_tang", "tong_giong", "do_dai", "cta" (người đọc cần làm gì), "ngon_ngu". Không có thì suy luận hợp lý từ brief, ghi ngắn.
+2. "du_kien": MỌI dữ kiện nội dung cần đưa vào bài, mỗi dữ kiện một dòng, đủ chi tiết: tên dự án/sản phẩm/đối tác, sự kiện, ngày giờ, mốc thời gian, con số, phần trăm, giá, phần thưởng, số lượng, tính năng, lợi ích, đối tượng, điều kiện, các bước tham gia, lời kêu gọi, link, kênh liên hệ. Giữ NGUYÊN số liệu, đơn vị, ngày tháng, tên riêng, cách viết hoa.
+3. "yeu_cau": yêu cầu về cách viết có TRONG BRIEF: tông giọng, độ dài, định dạng, nền tảng, ngôn ngữ, điều CẤM, từ cấm, disclaimer bắt buộc.
+4. "yeu_cau_them": các yêu cầu tách từ YÊU CẦU THÊM của người dùng (không có thì []).
+5. "nguyen_van": chuỗi phải có y nguyên trong mọi bài (link, hashtag, @tag, mã, ticker, slogan bắt buộc).
+6. "so_lieu": mọi con số/ngày tháng trong brief, đúng như brief viết.
+7. "duoc_trung": cụm được phép giống nhau giữa các bài.
+Không tự thêm thông tin không có trong brief.
 Trả về DUY NHẤT JSON:
-{"chu_de":"...","tom_tat":"1-2 câu","ngon_ngu":"ngôn ngữ cần viết","du_kien":[{"id":"D1","noi_dung":"..."}],"yeu_cau":[{"id":"Y1","noi_dung":"..."}],"nguyen_van":["..."],"so_lieu":["..."],"duoc_trung":["..."]}
-${note?`GHI CHÚ NGƯỜI DÙNG: ${note}\n`:''}BRIEF:
+{"chu_de":"...","tom_tat":"1-2 câu","muc_tieu":"...","doi_tuong":"...","nen_tang":"...","tong_giong":"...","do_dai":"...","cta":"...","ngon_ngu":"...","du_kien":[{"id":"D1","noi_dung":"..."}],"yeu_cau":[{"id":"Y1","noi_dung":"..."}],"yeu_cau_them":[{"noi_dung":"..."}],"nguyen_van":["..."],"so_lieu":["..."],"duoc_trung":["..."]}
+BRIEF:
 """${brief}"""`}
-function pWrite(brief,R,names,note){const n=names.length;return `Bạn là ${n>1?n+' người viết nội dung chuyên nghiệp, mỗi người một phong cách riêng':'người viết nội dung chuyên nghiệp'}, viết bài đăng mạng xã hội cho dự án theo BRIEF.
+function pWrite(brief,R,names,note){const n=names.length;return `Bạn là ${n>1?n+' copywriter chuyên nghiệp khác nhau':'copywriter chuyên nghiệp'} viết bài mạng xã hội tiếng Việt cho dự án, chuẩn chỉnh, hấp dẫn và chính xác tuyệt đối theo brief.
 Viết ${n} bài cho ${n} kênh: ${names.join(', ')}.
 
-DANH SÁCH DỮ KIỆN – MỖI BÀI PHẢI CÓ ĐỦ 100%, KHÔNG ĐƯỢC THIẾU DÒNG NÀO:
-${R.du_kien.map(d=>`${d.id}: ${d.noi_dung}`).join('\n')}
+THỨ TỰ ƯU TIÊN: (1) Yêu cầu thêm của người dùng → (2) Yêu cầu trong brief → (3) Đủ và đúng 100% dữ kiện → (4) Hay, tự nhiên${n>1?', khác biệt giữa các bài':''}.
 
-YÊU CẦU VỀ CÁCH VIẾT (mỗi bài phải tuân thủ):
+${noteBlock(note)}${(R.yeu_cau.filter(y=>y.note).length)?`Các ý đã tách từ yêu cầu thêm:\n${R.yeu_cau.filter(y=>y.note).map(y=>`${y.id}: ${y.noi_dung}`).join('\n')}\n\n`:''}BỐI CẢNH:
+${ctxText(R)}
+
+DỮ KIỆN – MỖI BÀI PHẢI CÓ ĐỦ 100%, ĐÚNG NGUYÊN VĂN SỐ LIỆU:
+${R.du_kien.map(d=>`${d.id}: ${d.noi_dung}`).join('\n')||'(không có)'}
+
+YÊU CẦU CÁCH VIẾT TRONG BRIEF:
 ${R.yeu_cau.filter(y=>y.id[0]==='Y').map(y=>`${y.id}: ${y.noi_dung}`).join('\n')||'(không có)'}
-${(R.nguyen_van||[]).length?`\nCHUỖI BẮT BUỘC NGUYÊN VĂN trong mỗi bài: ${R.nguyen_van.join(' | ')}`:''}
-
+${(R.nguyen_van||[]).length?`\nCHUỖI BẮT BUỘC NGUYÊN VĂN trong mỗi bài: ${R.nguyen_van.join(' | ')}\n`:''}
 QUY TẮC CHÍNH XÁC:
-- Số liệu, ngày giờ, đơn vị, tên riêng: chép ĐÚNG như brief, không làm tròn, không đổi đơn vị, không đổi cách viết.
+- Số liệu, ngày giờ, đơn vị, tên riêng: chép ĐÚNG như brief, không làm tròn, không đổi đơn vị.
 - Không thêm thông tin, con số, lời hứa, cam kết lợi nhuận hay so sánh không có trong brief.
-- Điều kiện, các bước tham gia phải đủ và đúng thứ tự như brief.
-- Link và lời kêu gọi hành động phải rõ ràng, đặt ở vị trí dễ thấy.
+- Điều kiện và các bước tham gia đủ, đúng thứ tự như brief.
 
-${n>1?`QUY TẮC KHÁC BIỆT GIỮA CÁC BÀI:
-- Các bài chỉ khác nhau ở CÁCH VIẾT, KHÔNG khác nhau ở dữ kiện: bài nào cũng đủ mọi dữ kiện.
-- Mỗi bài một góc kể riêng, câu mở đầu khác, cách trình bày khác (đoạn văn / gạch đầu dòng / hỏi đáp / kể chuyện / tin nhanh / danh sách đánh số), câu kết khác, giọng khác.
-- Không dùng chung câu hay cụm từ, trừ: ${(R.duoc_trung||[]).join(' | ')||'(không có)'}.
+${n>1?`PHÂN CÔNG GÓC VIẾT (mỗi bài một góc riêng; nếu yêu cầu thêm/brief bắt buộc định dạng khác thì theo yêu cầu đó, nhưng vẫn giữ góc kể và câu mở đầu khác nhau):
+${names.map((nm,i)=>{const a=ANGLES[i%ANGLES.length];return `- Bài ${i+1} (${nm}): góc "${a.goc}" · ${a.mo} · trình bày: ${a.dang}`}).join('\n')}
+Các bài không được dùng chung câu, câu mở đầu, ví dụ hay câu kết (trừ: ${(R.duoc_trung||[]).join(' | ')||'không có'}). Tiêu đề các bài khác nhau cả câu chữ lẫn kiểu.
 `:''}
-TIÊU ĐỀ: MỖI bài BẮT BUỘC có tiêu đề riêng (trường "tieu_de"). Tiêu đề ngắn gọn (tối đa khoảng 15 chữ, trừ khi brief yêu cầu khác), hấp dẫn, nêu đúng điểm chính hoặc tên dự án, không giật tít sai sự thật. Nếu brief có yêu cầu về tiêu đề thì làm đúng theo brief.${n>1?' Tiêu đề các bài phải khác nhau hoàn toàn về câu chữ và kiểu (câu hỏi / con số / tuyên bố / lời mời…).':''}
-CHẤT LƯỢNG: văn tự nhiên như người thật viết, đúng chính tả và ngữ pháp, câu rõ nghĩa, không sáo rỗng, không lặp ý trong bài. Ngôn ngữ: ${R.ngon_ngu||'tiếng Việt'}.${note?`\nGHI CHÚ: ${note}`:''}
+${WRITING_RULES}
 
-CÁCH LÀM: với mỗi bài, trước khi viết hãy lập dàn ý đảm bảo phủ đủ D1 đến D${R.du_kien.length}, viết xong tự rà lại từng dữ kiện và từng con số so với brief, thiếu thì bổ sung.
+CÁCH LÀM cho mỗi bài: (1) chốt thông điệp chính và CTA; (2) lập dàn ý phủ đủ D1–D${R.du_kien.length}; (3) viết theo góc được giao; (4) tự rà: đúng từng yêu cầu thêm? đủ dữ kiện? số liệu đúng nguyên văn? có câu sáo rỗng không? câu mở có cuốn không? — sửa trước khi trả về.
 
-Trả về DUY NHẤT JSON: {"bai":[{"goc":"góc kể, 1 câu","tieu_de":"tiêu đề bài","noi_dung":"thân bài (không lặp lại tiêu đề)","da_dung":["D1","D2"]}]} với đúng ${n} phần tử.
-BRIEF GỐC (để đối chiếu):
+Trả về DUY NHẤT JSON: {"bai":[{"goc":"góc kể, 1 câu","tieu_de":"tiêu đề","noi_dung":"thân bài (không lặp lại tiêu đề)","da_dung":["D1","D2"]}]} với đúng ${n} phần tử.
+BRIEF GỐC:
 """${brief}"""`}
 function pSim(P,local){return `Bạn là người kiểm duyệt độc lập. Các bài dưới đây viết từ CÙNG MỘT BRIEF cho các kênh khác nhau.
 Cùng chủ đề, cùng thông tin lấy từ brief, cùng tên dự án/link/hashtag là BÌNH THƯỜNG, KHÔNG tính là giống.
@@ -515,25 +536,30 @@ Thang điểm: 0-20 khác rõ ràng · 21-40 có vài điểm na ná nhưng ch�
 Đo bằng máy (trùng cụm 4 chữ, đã bỏ phần lấy từ brief): ${local.map(p=>`${p.a}-${p.b}: ${p.pct}%`).join(', ')}.
 ${postsText(P)}
 Trả về DUY NHẤT JSON: {"cap":[${pairs(P.length).map(([a,b])=>`{"a":${a},"b":${b},"diem":0,"cho_giong":["chỉ ghi chỗ giống thật sự"]}`).join(',')}]}`}
-function pBrief(P,R){return `Bạn là người kiểm duyệt độc lập. Với TỪNG bài, xét TỪNG mục trong danh sách (D = dữ kiện phải có, Y = yêu cầu cách viết).
+function pBrief(P,R){return `Bạn là người kiểm duyệt độc lập, khó tính. Với TỪNG bài, xét TỪNG mục trong danh sách (N = yêu cầu thêm của người dùng, ưu tiên cao nhất; D = dữ kiện phải có; Y = yêu cầu cách viết trong brief).
+${S.note?`Mục N phải làm đúng từng ý của YÊU CẦU THÊM sau: """${S.note}""" — sai hoặc bỏ qua thì "dat": false.\n`:''}
 Dòng đầu mỗi bài là TIÊU ĐỀ: tiêu đề phải có, đúng nội dung, không giật tít sai sự thật (ghi vào loi_nang nếu sai).
 Với mục D: "dat": false nếu bài THIẾU dữ kiện đó, hoặc ghi SAI số liệu/ngày giờ/tên/điều kiện so với brief. So từng con số với brief.
 "dat": false CHỈ KHI yêu cầu bị thiếu hẳn, làm sai, hoặc trái với brief. Diễn đạt theo cách khác, ngắn gọn hơn, hay theo phong cách riêng vẫn tính là đạt.
 "loi_nang": lỗi nghiêm trọng bắt buộc sửa: thông tin sai so với brief, bịa thông tin không có trong brief, nội dung trái điều cấm. Không có thì [].
 "goi_y": góp ý nhỏ không bắt buộc (chính tả, câu chữ chưa mượt). Không có thì [].
+"chat_luong": điểm 1–10 về độ hay của bài (tiêu đề và câu mở có cuốn không, thông điệp rõ không, văn tự nhiên hay sáo rỗng/văn AI, CTA rõ không, hợp nền tảng không). "van_de": các điểm làm bài kém hay (ngắn gọn), không có thì [].
 DANH SÁCH CẦN KIỂM:
 ${reqText(R)}
 BRIEF (để đối chiếu thông tin):
 """${S.brief}"""
 ${postsText(P)}
-Trả về DUY NHẤT JSON: {"bai":[${P.map((_,i)=>`{"so":${i+1},"yeu_cau":[{"id":"Y1","dat":true,"ghi_chu":""}],"loi_nang":[],"goi_y":[]}`).join(',')}]}`}
-function pRewrite(P,todo){return `Bạn là biên tập viên. Viết lại CHỈ những bài được nêu. Bài khác giữ nguyên, không trả về.
+Trả về DUY NHẤT JSON: {"bai":[${P.map((_,i)=>`{"so":${i+1},"yeu_cau":[{"id":"Y1","dat":true,"ghi_chu":""}],"loi_nang":[],"goi_y":[],"chat_luong":8,"van_de":[]}`).join(',')}]}`}
+function pRewrite(P,todo){return `Bạn là biên tập viên giỏi. Viết lại CHỈ những bài được nêu. Bài khác giữ nguyên, không trả về.
+${noteBlock(S.note)}BỐI CẢNH:
+${ctxText(S.R)}
+${S.names.length>1?`Góc viết đã giao: ${S.names.map((nm,i)=>`Bài ${i+1}: ${ANGLES[i%ANGLES.length].goc}`).join('; ')}.\n`:''}
 Bài viết lại phải: có ĐỦ mọi dữ kiện D (đúng số liệu, ngày giờ, tên như brief), đạt mọi yêu cầu Y, sửa hết lỗi được nêu, và khác hẳn các bài còn lại ở chỗ bị giống (đổi góc kể, câu mở đầu, cách trình bày, ví dụ, câu kết).
 Kênh: ${S.names.map((n,i)=>`Bài ${i+1} = ${n}`).join(', ')}. Ngôn ngữ: ${S.R.ngon_ngu||'tiếng Việt'}.
-Văn phải tự nhiên, đúng chính tả, không sáo rỗng, không bịa thông tin ngoài brief.
+${WRITING_RULES}
 VẤN ĐỀ CẦN SỬA:
 ${Object.entries(todo).map(([n,w])=>`Bài ${n}: ${w.join('; ')}`).join('\n')}
-DỮ KIỆN (D) VÀ YÊU CẦU (Y):
+YÊU CẦU THÊM (N), DỮ KIỆN (D) VÀ YÊU CẦU (Y):
 ${reqText(S.R)}
 ${(S.R.nguyen_van||[]).length?`Phải chứa nguyên văn: ${S.R.nguyen_van.join(' | ')}\n`:''}Được phép trùng: ${A()}.
 ${postsText(P)}
@@ -544,7 +570,7 @@ Trả về DUY NHẤT JSON: {"bai":[{"so":1,"goc":"góc kể mới","tieu_de":"t
 
 function judge(){
   const todo={};const add=(n,w)=>{(todo[n]=todo[n]||[]).push(w)};
-  for(const b of S.chk.bai||[]){for(const y of b.yeu_cau||[])if(!y.dat)add(b.so,`chưa đạt ${y.id}${y.ghi_chu?' ('+y.ghi_chu+')':''}`);for(const e of b.loi_nang||[])add(b.so,`lỗi: ${e}`)}
+  for(const b of S.chk.bai||[]){for(const y of b.yeu_cau||[])if(!y.dat)add(b.so,`chưa đạt ${y.id}${y.ghi_chu?' ('+y.ghi_chu+')':''}`);for(const e of b.loi_nang||[])add(b.so,`lỗi: ${e}`);if(typeof b.chat_luong==='number'&&b.chat_luong<7)add(b.so,`chất lượng chưa tốt (${b.chat_luong}/10)${(b.van_de||[]).length?': '+b.van_de.join('; '):''}`)}
   S.literal.forEach((miss,i)=>{if(miss.length)add(i+1,`thiếu hoặc sai: ${miss.join(', ')}`)});
   S.titleIssues=S.posts.map((p,i)=>{const t=titleOf(p),lines=String(p).trim().split('\n').filter(x=>x.trim()).length;
     if(!t||lines<2||(S.hasTitle&&S.hasTitle[i]===false))return 'thiếu tiêu đề';if(words(t).length>30)return 'tiêu đề quá dài';return ''});
@@ -579,8 +605,10 @@ async function run(){
     st[0]='run';setSteps(st);status('Đang đọc brief và tách yêu cầu…');
     S.R=await callAI(pAnalyze(brief,note),'analyze');S.R.du_kien=(S.R.du_kien||[]).filter(d=>d&&d.noi_dung);S.R.yeu_cau=(S.R.yeu_cau||[]).filter(y=>y&&y.noi_dung);
     if(!S.R.du_kien.length&&!S.R.yeu_cau.length)throw new Error('Không tách được dữ kiện từ brief.');
-    S.R.du_kien.forEach((d,i)=>d.id='D'+(i+1));S.R.yeu_cau.forEach((y,i)=>y.id='Y'+(i+1));S.R.yeu_cau=[...S.R.du_kien.map(d=>({id:d.id,noi_dung:d.noi_dung,fact:true})),...S.R.yeu_cau];
-    st[0]='done';st[1]='run';setSteps(st);S.log.push(`Tách được ${S.R.du_kien.length} dữ kiện, ${S.R.yeu_cau.length-S.R.du_kien.length} yêu cầu cách viết${(S.R.nguyen_van||[]).length?`, ${S.R.nguyen_van.length} chuỗi nguyên văn`:''}${(S.R.so_lieu||[]).length?`, ${S.R.so_lieu.length} số liệu`:''}.`);
+    S.R.du_kien.forEach((d,i)=>d.id='D'+(i+1));S.R.yeu_cau.forEach((y,i)=>y.id='Y'+(i+1));
+    let nt=(S.R.yeu_cau_them||[]).map(x=>typeof x==='string'?x:x?.noi_dung).filter(Boolean);if(note&&!nt.length)nt=[note];
+    S.R.yeu_cau=[...nt.map((t,i)=>({id:'N'+(i+1),noi_dung:t,note:true})),...S.R.du_kien.map(d=>({id:d.id,noi_dung:d.noi_dung,fact:true})),...S.R.yeu_cau];
+    st[0]='done';st[1]='run';setSteps(st);S.log.push(`Tách được ${S.R.yeu_cau.filter(y=>y.note).length?S.R.yeu_cau.filter(y=>y.note).length+' yêu cầu thêm của bạn, ':''}${S.R.du_kien.length} dữ kiện, ${S.R.yeu_cau.filter(y=>!y.fact&&!y.note).length} yêu cầu cách viết${(S.R.nguyen_van||[]).length?`, ${S.R.nguyen_van.length} chuỗi nguyên văn`:''}${(S.R.so_lieu||[]).length?`, ${S.R.so_lieu.length} số liệu`:''}.`);
     status(`Đang viết ${N} bài…`);
     const W=await callAI(pWrite(brief,S.R,names,note),'write');
     S.posts=(W.bai||[]).slice(0,N).map(b=>b.noi_dung?joinPost(b):'');S.hasTitle=(W.bai||[]).slice(0,N).map(b=>!!String(b.tieu_de||'').trim());S.angles=(W.bai||[]).slice(0,N).map(b=>b.goc||'');
@@ -628,18 +656,18 @@ function render(){
   const fails=(S.chk.bai||[]).reduce((s,b)=>s+(b.yeu_cau||[]).filter(y=>!y.dat).length+(b.loi_nang||[]).length,0)+S.literal.reduce((s,m)=>s+m.length,0)+(S.titleIssues||[]).filter(Boolean).length;
   let h='';
   if(Object.keys(S.todo).length)h+=`<div class="warn">Sau ${LIM.rounds} vòng tự sửa vẫn còn: ${esc(Object.entries(S.todo).map(([k,w])=>`bài ${k} – ${w.join('; ')}`).join(' · '))}. Bạn có thể sửa tay rồi bấm "Kiểm tra lại".</div>`;
-  h+=`<div class="summary">${n>1?`<span class="badge ${simOk?'ok':'bad'}">${simOk?`✓ ${n} bài khác nhau`:'✗ Còn chỗ giống'} · AI chấm cao nhất ${maxAI}/100</span>`:''}<span class="badge ${fails?'bad':'ok'}">${fails?`✗ ${fails} điểm chưa đạt`:`✓ Đủ ${(S.R.du_kien||[]).length} dữ kiện · đạt ${S.R.yeu_cau.length-(S.R.du_kien||[]).length} yêu cầu`}</span><span class="badge">${esc(S.R.chu_de||'')}</span>${S.cost!=null?`<span class="badge">Lần này ≈ ${fmt$(S.cost)}</span>`:''}</div>`;
+  h+=`<div class="summary">${n>1?`<span class="badge ${simOk?'ok':'bad'}">${simOk?`✓ ${n} bài khác nhau`:'✗ Còn chỗ giống'} · AI chấm cao nhất ${maxAI}/100</span>`:''}<span class="badge ${fails?'bad':'ok'}">${fails?`✗ ${fails} điểm chưa đạt`:`✓ ${S.R.yeu_cau.filter(y=>y.note).length?'Đúng yêu cầu thêm · ':''}Đủ ${(S.R.du_kien||[]).length} dữ kiện · đạt ${S.R.yeu_cau.filter(y=>!y.fact&&!y.note).length} yêu cầu`}</span><span class="badge">${esc(S.R.chu_de||'')}</span>${S.cost!=null?`<span class="badge">Lần này ≈ ${fmt$(S.cost)}</span>`:''}</div>`;
   h+=`<div class="posts">${S.posts.map((p,i)=>{const B=(S.chk.bai||[]).find(b=>b.so===i+1)||{yeu_cau:[],loi_nang:[],goi_y:[]};const miss=S.literal[i]||[];
     return `<article class="card post"><h3>${esc(S.names[i])}</h3><p class="angle">${esc(S.angles[i]||'')}</p>
     <textarea id="p${i}" aria-label="Bài ${i+1}">${esc(p)}</textarea>
     <div class="bar"><button class="cp" data-i="${i}">Sao chép</button><span class="n">${words(p).length} chữ</span></div>
-    <ul class="checks">${S.R.yeu_cau.map(y=>{const r=(B.yeu_cau||[]).find(x=>x.id===y.id);const ok=r?r.dat:true;return `<li><span class="${ok?'y':'x'}">${ok?'✓':'✗'}</span><span>${y.fact?'<b style="color:var(--mute);font-weight:600">Dữ kiện · </b>':''}${esc(y.noi_dung)}${!ok&&r?.ghi_chu?`<small>${esc(r.ghi_chu)}</small>`:''}</span></li>`}).join('')}
+    <ul class="checks">${S.R.yeu_cau.map(y=>{const r=(B.yeu_cau||[]).find(x=>x.id===y.id);const ok=r?r.dat:true;return `<li><span class="${ok?'y':'x'}">${ok?'✓':'✗'}</span><span>${y.note?'<b style="color:var(--lime);font-weight:600">Yêu cầu thêm · </b>':y.fact?'<b style="color:var(--mute);font-weight:600">Dữ kiện · </b>':''}${esc(y.noi_dung)}${!ok&&r?.ghi_chu?`<small>${esc(r.ghi_chu)}</small>`:''}</span></li>`}).join('')}
     ${((S.R.nguyen_van||[]).length||(S.R.so_lieu||[]).length)?`<li><span class="${miss.length?'x':'y'}">${miss.length?'✗':'✓'}</span><span>Đủ link/hashtag/số liệu (code soát)${miss.length?`<small>Thiếu hoặc sai: ${esc(miss.join(', '))}</small>`:''}</span></li>`:''}
-    <li><span class="${S.titleIssues?.[i]?'x':'y'}">${S.titleIssues?.[i]?'✗':'✓'}</span><span>Tiêu đề${S.titleIssues?.[i]?`<small>${esc(S.titleIssues[i])}</small>`:`<small>${esc(titleOf(p))}</small>`}</span></li>${(B.loi_nang||[]).map(e=>`<li><span class="x">✗</span><span>${esc(e)}</span></li>`).join('')}${(B.goi_y||[]).map(e=>`<li><span style="color:var(--mute)">•</span><span style="color:var(--mute)">Gợi ý: ${esc(e)}</span></li>`).join('')}</ul></article>`}).join('')}</div>
+    <li><span class="${S.titleIssues?.[i]?'x':'y'}">${S.titleIssues?.[i]?'✗':'✓'}</span><span>Tiêu đề${S.titleIssues?.[i]?`<small>${esc(S.titleIssues[i])}</small>`:`<small>${esc(titleOf(p))}</small>`}</span></li>${typeof B.chat_luong==='number'?`<li><span class="${B.chat_luong>=7?'y':'x'}">${B.chat_luong>=7?'✓':'✗'}</span><span>Chất lượng ${B.chat_luong}/10${(B.van_de||[]).length?`<small>${esc(B.van_de.join('; '))}</small>`:''}</span></li>`:''}${(B.loi_nang||[]).map(e=>`<li><span class="x">✗</span><span>${esc(e)}</span></li>`).join('')}${(B.goi_y||[]).map(e=>`<li><span style="color:var(--mute)">•</span><span style="color:var(--mute)">Gợi ý: ${esc(e)}</span></li>`).join('')}</ul></article>`}).join('')}</div>
   <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button id="re">Kiểm tra lại sau khi sửa tay</button><button id="cpall">Sao chép tất cả</button></div>`;
   if(n>1)h+=`<h2>So sánh độ trùng</h2><div class="card scroll"><table><thead><tr><th>Cặp</th><th class="num">AI chấm (≤${LIM.ai})</th><th class="num">Trùng cụm chữ (≤${LIM.local}%)</th><th>Chỗ giống</th></tr></thead><tbody>
   ${S.local.map(l=>{const p=(S.sim.cap||[]).find(x=>x.a===l.a&&x.b===l.b)||{};return `<tr><td>${l.a} – ${l.b}</td><td class="num" style="color:${(p.diem||0)>LIM.ai?'var(--bad)':'var(--ok)'}">${p.diem??'–'}</td><td class="num" style="color:${l.pct>LIM.local?'var(--bad)':'var(--ok)'}">${l.pct}%</td><td>${esc([l.sameOpen?'Cùng câu mở đầu':'',...(p.cho_giong||[])].filter(Boolean).join('; ')||'Không đáng kể')}</td></tr>`}).join('')}</tbody></table></div>`;
-  h+=`<h2>Dữ kiện và yêu cầu tách từ brief</h2><div class="card"><p style="margin:0 0 8px;color:var(--mute)">${esc(S.R.tom_tat||'')}</p><ol style="margin:0;padding-left:18px">${S.R.yeu_cau.map(y=>`<li>${y.fact?'<b>Dữ kiện:</b> ':'<b>Cách viết:</b> '}${esc(y.noi_dung)}</li>`).join('')}</ol>${(S.R.nguyen_van||[]).length?`<p class="hint">Bắt buộc nguyên văn: ${esc(S.R.nguyen_van.join(' · '))}</p>`:''}${(S.R.so_lieu||[]).length?`<p class="hint">Số liệu phải đúng: ${esc(S.R.so_lieu.join(' · '))}</p>`:''}</div>
+  h+=`<h2>Dữ kiện và yêu cầu tách từ brief</h2><div class="card"><p style="margin:0 0 8px;color:var(--mute)">${esc(S.R.tom_tat||'')}</p><ol style="margin:0;padding-left:18px">${S.R.yeu_cau.map(y=>`<li>${y.note?'<b>Yêu cầu thêm:</b> ':y.fact?'<b>Dữ kiện:</b> ':'<b>Cách viết:</b> '}${esc(y.noi_dung)}</li>`).join('')}</ol>${(S.R.nguyen_van||[]).length?`<p class="hint">Bắt buộc nguyên văn: ${esc(S.R.nguyen_van.join(' · '))}</p>`:''}${(S.R.so_lieu||[]).length?`<p class="hint">Số liệu phải đúng: ${esc(S.R.so_lieu.join(' · '))}</p>`:''}</div>
 ${S.runMode==='claude'?`  <h2>Lượt dùng Claude</h2><div class="card"><div class="costbox">
     <div><b>${Object.values(S.steps||{}).reduce((a,u)=>a+u.n,0)}</b><span>Lượt gọi Claude lần chạy này</span></div>
     <div><b>${dayCalls()}</b><span>Lượt gọi hôm nay (trên máy này)</span></div></div>
